@@ -49,6 +49,30 @@ export default class SymbolResolver {
     await this.workspaceIndex?.ensureIncludedFilesIndexed?.(uri, source);
   }
 
+  /**
+   * Index the live document's includes, then resolve the symbol at a position
+   */
+  async resolveDocumentAtPosition(
+    documentUri: vscode.Uri,
+    source: string,
+    lineText: string,
+    word: string,
+    wordRange: IWordRange,
+    cursorLine: number,
+    localSymbols: ISymbolInfo[],
+  ): Promise<IResolvedSymbol | undefined> {
+    await this.ensureIncludedFilesIndexed(documentUri, source);
+    return this.resolveAtPosition(
+      lineText,
+      word,
+      wordRange,
+      source,
+      cursorLine,
+      localSymbols,
+      documentUri,
+    );
+  }
+
   // --------------------------------------------------------------------------
   // resolveAtPosition
   // --------------------------------------------------------------------------

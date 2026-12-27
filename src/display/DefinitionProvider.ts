@@ -46,18 +46,15 @@ export default class CnxDefinitionProvider
         ? [...serverSymbols, ...structFields]
         : serverSymbols;
 
-    // Index live includes so their symbols are readable before saving
-    await this.resolver.ensureIncludedFilesIndexed(document.uri, source);
-
     // Resolve the symbol via SymbolResolver
-    const resolved = this.resolver.resolveAtPosition(
+    const resolved = await this.resolver.resolveDocumentAtPosition(
+      document.uri,
+      source,
       lineText,
       word,
       { startCharacter: wordRange.start.character },
-      source,
       position.line,
       symbols,
-      document.uri,
     );
 
     if (!resolved) {
