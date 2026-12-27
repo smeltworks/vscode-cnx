@@ -310,7 +310,7 @@
         },
         {
           "name": "constant.language.null.cnx",
-          "match": "\\b(NULL|C_NULL)\\b"
+          "match": "\\b(C_NULL)\\b"
         },
         {
           "name": "constant.numeric.hex.cnx",

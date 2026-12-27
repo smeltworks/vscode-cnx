@@ -926,7 +926,7 @@ describe("global keyword completions", () => {
     expect(await labelsInFunction()).toContain(word);
   });
 
-  it.each(["sizeof", "const", "bitmap"])(
+  it.each(["sizeof", "const", "bitmap", "NULL"])(
     "does not offer %s, which cnx rejects",
     async (word) => {
       expect(await labelsInFunction()).not.toContain(word);

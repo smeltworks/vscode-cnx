@@ -56,16 +56,49 @@
     ],
     "description": "Type-safe enumeration"
   },
-  "Bitmap": {
+  "Bitmap 8": {
     "prefix": "bitmap",
     "body": [
-      "${1|bitmap8,bitmap16,bitmap24,bitmap32|} ${2:Name} {",
-      "\t${3:flag},",
-      "\t${4:reserved}[${5:7}],",
+      "bitmap8 ${1:Name} {",
+      "\t${2:flag},",
+      "\t${3:reserved}[${4:7}],",
       "\t$0",
       "}"
     ],
-    "description": "Bitmap type; the field widths must add up to its size"
+    "description": "8-bit bitmap; the field widths must add up to 8"
+  },
+  "Bitmap 16": {
+    "prefix": "bitmap",
+    "body": [
+      "bitmap16 ${1:Name} {",
+      "\t${2:flag},",
+      "\t${3:reserved}[${4:15}],",
+      "\t$0",
+      "}"
+    ],
+    "description": "16-bit bitmap; the field widths must add up to 16"
+  },
+  "Bitmap 24": {
+    "prefix": "bitmap",
+    "body": [
+      "bitmap24 ${1:Name} {",
+      "\t${2:flag},",
+      "\t${3:reserved}[${4:23}],",
+      "\t$0",
+      "}"
+    ],
+    "description": "24-bit bitmap; the field widths must add up to 24"
+  },
+  "Bitmap 32": {
+    "prefix": "bitmap",
+    "body": [
+      "bitmap32 ${1:Name} {",
+      "\t${2:flag},",
+      "\t${3:reserved}[${4:31}],",
+      "\t$0",
+      "}"
+    ],
+    "description": "32-bit bitmap; the field widths must add up to 32"
   },
   "Function": {
     "prefix": "fn",

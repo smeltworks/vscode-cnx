@@ -556,6 +556,149 @@ describe("SymbolResolver", () => {
       expect(result).toBe("Teensy4__GPIO7__DataRegister");
     });
 
+    it("does not take a chain's first name from a scope the cursor is not in", () => {
+      // `point` is a local of main(), which the server does not report.
+      // Display.point is another scope's member and must not stand in for it.
+      const source = [
+        "scope Display {",
+        "  Status point;",
+        "}",
+        "void main() {",
+        "  point.detail.level;",
+        "}",
+      ].join("\n");
+      const localSymbols: ISymbolInfo[] = [
+        makeSymbol({
+          name: "Status",
+          fullName: "Status",
+          id: "Status",
+          kind: "struct",
+        }),
+        makeSymbol({
+          name: "detail",
+          fullName: "Status.detail",
+          id: "Status.detail",
+          parentId: "Status",
+          parent: "Status",
+          kind: "field",
+          type: "Detail",
+        }),
+        makeSymbol({
+          name: "Detail",
+          fullName: "Detail",
+          id: "Detail",
+          kind: "struct",
+        }),
+        makeSymbol({
+          name: "level",
+          fullName: "Detail.level",
+          id: "Detail.level",
+          parentId: "Detail",
+          parent: "Detail",
+          kind: "field",
+          type: "u8",
+        }),
+        makeSymbol({
+          name: "Display",
+          fullName: "Display",
+          id: "Display",
+          kind: "namespace",
+        }),
+        makeSymbol({
+          name: "point",
+          fullName: "Display__point",
+          id: "Display.point",
+          parentId: "Display",
+          parent: "Display",
+          kind: "variable",
+          type: "Status",
+        }),
+      ];
+      const resolver = new SymbolResolver(null);
+      const uri = Uri.file("/test/file.cnx");
+
+      const parent = resolver.resolveChain(
+        ["point", "detail"],
+        source,
+        4,
+        localSymbols,
+        uri,
+      );
+
+      expect(parent).toBe("point__detail");
+    });
+
+    it("takes a chain's first name from the scope the cursor is in", () => {
+      const source = [
+        "scope Display {",
+        "  Status point;",
+        "  void show() {",
+        "    point.detail.level;",
+        "  }",
+        "}",
+      ].join("\n");
+      const localSymbols: ISymbolInfo[] = [
+        makeSymbol({
+          name: "Status",
+          fullName: "Status",
+          id: "Status",
+          kind: "struct",
+        }),
+        makeSymbol({
+          name: "detail",
+          fullName: "Status.detail",
+          id: "Status.detail",
+          parentId: "Status",
+          parent: "Status",
+          kind: "field",
+          type: "Detail",
+        }),
+        makeSymbol({
+          name: "Detail",
+          fullName: "Detail",
+          id: "Detail",
+          kind: "struct",
+        }),
+        makeSymbol({
+          name: "level",
+          fullName: "Detail.level",
+          id: "Detail.level",
+          parentId: "Detail",
+          parent: "Detail",
+          kind: "field",
+          type: "u8",
+        }),
+        makeSymbol({
+          name: "Display",
+          fullName: "Display",
+          id: "Display",
+          kind: "namespace",
+        }),
+        makeSymbol({
+          name: "point",
+          fullName: "Display__point",
+          id: "Display.point",
+          parentId: "Display",
+          parent: "Display",
+          kind: "variable",
+          type: "Status",
+        }),
+      ];
+      const resolver = new SymbolResolver(null);
+      const uri = Uri.file("/test/file.cnx");
+
+      const parent = resolver.resolveChain(
+        ["point", "detail"],
+        source,
+        3,
+        localSymbols,
+        uri,
+      );
+
+      // Display.point is a Status, whose detail is a Detail
+      expect(parent).toBe("Detail");
+    });
+
     it("returns null for empty chain", () => {
       const resolver = new SymbolResolver(null);
       const result = resolver.resolveChain(

@@ -113,8 +113,7 @@ const KEYWORD_INFO: Record<string, string> = {
   // Legacy (kept for compatibility)
   namespace: 'Legacy: Use "scope" instead (ADR-016)',
 
-  // ADR-047: NULL keyword for C interop
-  NULL: "C library null pointer - only valid in comparison with C stream functions",
+  NULL: "Rejected by cnx (E0949): C's null pointer is written `C_NULL` (ADR-046)",
   C_NULL:
     "C's null pointer, for C interop only: compare a C pointer with it before use (ADR-046)",
 };
@@ -196,7 +195,7 @@ function buildCLibraryHover(
   md.appendMarkdown(`${info.description}\n\n`);
   md.appendCodeblock(info.signature, "c");
   md.appendMarkdown(`\n**NULL Return:** ${info.nullMeaning}\n\n`);
-  md.appendMarkdown(`*Must check return value against NULL*\n\n`);
+  md.appendMarkdown(`*Must check return value against C_NULL*\n\n`);
   md.appendMarkdown(`[Documentation](${info.docsUrl})`);
 
   return md;

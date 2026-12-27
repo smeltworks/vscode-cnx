@@ -197,8 +197,10 @@ class CnxServerClient {
         return true;
       }
 
+      // No shutdown request: a server that answered nothing would make the
+      // editor wait out a second timeout
       this.outputChannel.appendLine("Server did not respond to getVersion");
-      await this.stop();
+      this.terminate();
       return false;
     } catch (err) {
       this.outputChannel.appendLine(
@@ -226,10 +228,16 @@ class CnxServerClient {
     // Give the process a moment to exit gracefully
     await new Promise((resolve) => setTimeout(resolve, 100));
 
-    if (this.process) {
-      this.process.kill();
-    }
+    this.terminate();
+  }
 
+  /**
+   * Kill the server, if it is still there. Our own kill is not a crash, so
+   * nothing restarts the server after it.
+   */
+  private terminate(): void {
+    this.process?.removeAllListeners("exit");
+    this.process?.kill();
     this.cleanup();
   }
 

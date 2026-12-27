@@ -24,6 +24,7 @@ const STAND_IN_SERVER = `#!/usr/bin/env node
 const fs = require("node:fs");
 const readline = require("node:readline");
 
+const requestLog = process.env.STAND_IN_REQUEST_LOG;
 const oneLife = process.env.STAND_IN_ONE_LIFE;
 if (oneLife) {
   if (fs.existsSync(oneLife)) process.exit(1);
@@ -35,6 +36,10 @@ const reply = (id, body) => send(JSON.stringify({ id, ...body }));
 
 readline.createInterface({ input: process.stdin }).on("line", (line) => {
   const { id, method, params } = JSON.parse(line);
+  if (requestLog) {
+    fs.appendFileSync(requestLog, method + "\\n");
+    return undefined;
+  }
   if (method === "getVersion") return reply(id, { result: { version: "9.9.9" } });
   if (method === "shutdown") {
     reply(id, { result: { success: true } });
@@ -82,6 +87,7 @@ describe("CnxServerClient lifecycle", () => {
   afterEach(async () => {
     await client.stop();
     delete process.env.STAND_IN_ONE_LIFE;
+    delete process.env.STAND_IN_REQUEST_LOG;
     vi.restoreAllMocks();
     fs.rmSync(folder, { recursive: true, force: true });
   });
@@ -170,6 +176,26 @@ describe("CnxServerClient lifecycle", () => {
     await expect(client.parseCHeader("int x;")).rejects.toThrow(
       "Server not running",
     );
+  });
+
+  it("kills a server that never answers, without asking it to shut down", async () => {
+    // Asking would wait out a second timeout before the editor can go on
+    const requestLog = path.join(folder, "requests");
+    process.env.STAND_IN_REQUEST_LOG = requestLog;
+    vi.spyOn(vscode.workspace, "getConfiguration").mockReturnValue({
+      ...vscode.workspace.getConfiguration(),
+      get: <T>(key: string, fallback?: T) =>
+        key === "serverTimeout" ? (200 as T) : fallback,
+    });
+
+    expect(await client.start()).toBe(false);
+
+    expect(client.isRunning()).toBe(false);
+    expect(fs.readFileSync(requestLog, "utf-8")).toBe("getVersion\n");
+
+    // The client's own kill is not a crash, so nothing restarts the server
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(logOf()).not.toContain("Attempting to restart server...");
   });
 
   it("restarts a server that crashes", async () => {

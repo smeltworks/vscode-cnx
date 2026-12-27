@@ -25,7 +25,7 @@ interface ISnippetHost {
 
 const SNIPPETS_DIR = path.resolve(__dirname, "fixtures", "snippets");
 
-const snippets = Object.values(
+const snippets = Object.entries(
   JSON.parse(
     fs.readFileSync(
       path.resolve(__dirname, "../../snippets/cnx.json"),
@@ -90,18 +90,28 @@ const HOSTS: Record<string, ISnippetHost> = {
   target: { namesTarget: true },
 };
 
-/** A snippet body as the editor inserts it, before the user types anything */
+/** A choice placeholder: `${3|rw,ro,wo|}` */
+const CHOICE = /\$\{\d+\|([^|}]*)\|\}/;
+
+/**
+ * A snippet body as the editor inserts it, before the user types anything:
+ * once for each choice the user can pick.
+ */
 function expandSnippet(
   snippet: ISnippet,
   fill: Record<string, string>,
-): string {
+): string[] {
   const body = Array.isArray(snippet.body)
     ? snippet.body.join("\n")
     : snippet.body;
-  return body
-    .replace(/\$\{\d+\|([^,|}]*)[^}]*\}/g, "$1")
-    .replace(/\$\{\d+:([^}]*)\}/g, (_all, text: string) => fill[text] ?? text)
-    .replace(/\$\{\d+\}|\$\d+/g, "");
+  const choices = CHOICE.exec(body)?.[1].split(",") ?? [""];
+
+  return choices.map((choice) =>
+    body
+      .replace(CHOICE, choice)
+      .replace(/\$\{\d+:([^}]*)\}/g, (_all, text: string) => fill[text] ?? text)
+      .replace(/\$\{\d+\}|\$\d+/g, ""),
+  );
 }
 
 describeIntegration("snippets", () => {
@@ -116,30 +126,34 @@ describeIntegration("snippets", () => {
     await client.stop();
   });
 
-  it.each(snippets.map((snippet) => [snippet.prefix, snippet] as const))(
-    "%s inserts code cnx accepts",
-    async (prefix, snippet) => {
-      const host = HOSTS[prefix];
-      expect(host, `no host for the '${prefix}' snippet`).toBeDefined();
+  it.each(snippets)(
+    "%s inserts code cnx accepts, whichever choice is picked",
+    async (_name, snippet) => {
+      const host = HOSTS[snippet.prefix];
+      expect(host, `no host for the '${snippet.prefix}' snippet`).toBeDefined();
 
-      const expanded = expandSnippet(snippet, host.fill ?? {});
-      const program = host.wrap ? host.wrap(expanded) : expanded;
-      const source = host.namesTarget
-        ? program
-        : `#pragma target host\n${program}`;
+      for (const expanded of expandSnippet(snippet, host.fill ?? {})) {
+        const program = host.wrap ? host.wrap(expanded) : expanded;
+        const source = host.namesTarget
+          ? program
+          : `#pragma target host\n${program}`;
 
-      const result = await client.transpile(
-        source,
-        path.join(SNIPPETS_DIR, "snippet.cnx"),
-      );
+        const result = await client.transpile(
+          source,
+          path.join(SNIPPETS_DIR, "snippet.cnx"),
+        );
 
-      expect(result.errors.map((error) => error.message)).toEqual([]);
-      expect(result.success).toBe(true);
+        expect(
+          result.errors.map((error) => error.message),
+          expanded,
+        ).toEqual([]);
+        expect(result.success).toBe(true);
+      }
     },
   );
 
   it("has a snippet for every host", () => {
-    const prefixes = snippets.map((snippet) => snippet.prefix);
+    const prefixes = snippets.map(([, snippet]) => snippet.prefix);
     expect(Object.keys(HOSTS).filter((key) => !prefixes.includes(key))).toEqual(
       [],
     );

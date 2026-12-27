@@ -39,13 +39,12 @@ describe("TextMate grammar words", () => {
     ["w0c", "storage.modifier.cnx"],
     ["w1c", "storage.modifier.cnx"],
     ["C_NULL", "constant.language.null.cnx"],
-    ["NULL", "constant.language.null.cnx"],
     ["volatile", "keyword.other.cnx"],
   ])("scopes %s as %s", (word, scope) => {
     expect(scopesOf(word)).toEqual([scope]);
   });
 
-  it.each(["sizeof", "const"])(
+  it.each(["sizeof", "const", "NULL"])(
     "gives %s, which cnx rejects, no keyword scope",
     (word) => {
       expect(scopesOf(word)).toEqual([]);

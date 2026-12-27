@@ -62,6 +62,21 @@ describe("toDiagnostic", () => {
     });
   });
 
+  it("points into the buffer itself when the declaration is in an unsaved one", () => {
+    const uri = { scheme: "untitled", fsPath: "Untitled-1" };
+    const untitled = { ...document, uri } as unknown as vscode.TextDocument;
+
+    const [related] = toDiagnostic(
+      {
+        ...READ_ONLY_WRITE,
+        declaredAt: { sourcePath: "Untitled-1", line: 2, column: 4 },
+      },
+      untitled,
+    ).relatedInformation!;
+
+    expect(related.location.uri).toBe(uri);
+  });
+
   it("marks the word at the error's position", () => {
     const { range } = toDiagnostic(READ_ONLY_WRITE, document);
 

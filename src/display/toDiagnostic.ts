@@ -76,7 +76,10 @@ function toDiagnostic(
     diagnostic.relatedInformation = [
       new vscode.DiagnosticRelatedInformation(
         new vscode.Location(
-          vscode.Uri.file(sourcePath),
+          // An unsaved buffer has no file: its own URI is the way back to it
+          sourcePath === document.uri.fsPath
+            ? document.uri
+            : vscode.Uri.file(sourcePath),
           new vscode.Range(declaration, declaration),
         ),
         "declared here",

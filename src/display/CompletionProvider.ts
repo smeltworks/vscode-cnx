@@ -124,7 +124,7 @@ const ACCESS_MODIFIER_WORD = new RegExp(
 /**
  * Boolean and null literals
  */
-const LITERALS = ["true", "false", "NULL", "C_NULL"];
+const LITERALS = ["true", "false", "C_NULL"];
 
 /**
  * Overflow behavior modifiers (ADR-044)

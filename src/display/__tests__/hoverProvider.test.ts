@@ -274,6 +274,7 @@ describe("CnxHoverProvider", () => {
     it.each([
       ["sizeof(count)", "memory_byte_length"],
       ["const u32 LIMIT <- 5;", "read-only by default"],
+      ["NULL", "C_NULL"],
     ])("says what replaces the rejected word in '%s'", async (source, text) => {
       expect(await keywordHover(source)).toContain(text);
     });
