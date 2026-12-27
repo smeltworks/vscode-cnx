@@ -284,6 +284,30 @@ export function blankComments(source: string): string {
   return result;
 }
 
+/**
+ * The source with comments and string or character literals replaced by
+ * spaces. Line breaks stay, so every line and column matches the source.
+ * Used where only code structure matters, such as brace tracking.
+ */
+export function blankNonCode(source: string): string {
+  const withoutComments = blankComments(source);
+  let result = "";
+  let position = 0;
+  while (position < withoutComments.length) {
+    const end = literalEnd(withoutComments, position);
+    if (end === null) {
+      result += withoutComments[position];
+      position++;
+    } else {
+      result += withoutComments
+        .substring(position, end)
+        .replaceAll(/[^\r\n]/g, " ");
+      position = end;
+    }
+  }
+  return result;
+}
+
 export function isCommentLine(trimmedLine: string): boolean {
   return (
     trimmedLine.startsWith("//") ||

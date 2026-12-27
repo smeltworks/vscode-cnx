@@ -106,6 +106,40 @@ describe("ScopeTracker handles comments", () => {
 u32 globalVar;`;
     expect(ScopeTracker.getCurrentScope(source, 1)).toBeNull();
   });
+
+  it("ignores a brace inside a string literal", () => {
+    const source = [
+      "scope Motor {",
+      "  public void f() {",
+      '    string<32> msg <- "/* missing } */";',
+      "  }",
+      "",
+      "  public void g() {",
+      "    this.",
+      "  }",
+      "}",
+    ].join("\n");
+    expect(ScopeTracker.getCurrentScope(source, 2)).toBe("Motor");
+    expect(ScopeTracker.getCurrentFunction(source, 2)).toBe("f");
+    expect(ScopeTracker.getCurrentScope(source, 6)).toBe("Motor");
+    expect(ScopeTracker.getCurrentFunction(source, 6)).toBe("g");
+  });
+
+  it("ignores a brace in a block comment that starts on an earlier line", () => {
+    const source = [
+      "scope A {",
+      "    u8 speed <- 0;",
+      "    /* removed:",
+      "    void old() {",
+      "    */",
+      "}",
+      "",
+      "void g() {",
+      "    this.",
+    ].join("\n");
+    expect(ScopeTracker.getCurrentScope(source, 8)).toBeNull();
+    expect(ScopeTracker.getCurrentFunction(source, 8)).toBe("g");
+  });
 });
 
 describe("ScopeTracker.getRegisterBlock", () => {
@@ -131,5 +165,26 @@ describe("ScopeTracker.getRegisterBlock", () => {
         "#pragma target cortex-m7\nregister R {\n    0x00 ",
       ),
     ).toBe("register");
+  });
+
+  it.each([
+    [
+      "a brace in a block comment",
+      "register R {\n    /* old 0x00 {\n    */\n    0x04 ",
+    ],
+    [
+      "a brace in a continued block comment",
+      "register R {\n    /*\n     * the 0x00 { group moved\n     */\n    0x04 ",
+    ],
+    [
+      "a commented-out group opener",
+      "register R {\n    /* old:\n    0x00 {\n    */\n    0x04 ",
+    ],
+    [
+      "a block comment before a real group opener",
+      "register R {\n    /* RBR and THR */ 0x00 {\n        ro u8 RBR,\n        wo u8 THR,\n    },\n    0x04 ",
+    ],
+  ])("returns register for %s", (_name, textBefore) => {
+    expect(ScopeTracker.getRegisterBlock(textBefore)).toBe("register");
   });
 });

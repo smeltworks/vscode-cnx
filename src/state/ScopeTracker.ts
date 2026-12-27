@@ -1,8 +1,7 @@
 import { trackBraces } from "./utils";
 import { isWordChar } from "./utils";
 import { extractTrailingWord } from "./utils";
-import { stripComments } from "./utils";
-import { isCommentLine } from "./utils";
+import { blankNonCode } from "./utils";
 
 /**
  * Match a function declaration like "public void toggle() {" or "u8 read() {"
@@ -46,6 +45,15 @@ const REGISTER_OPENER = /\bregister\s+\w+\s*$/;
 
 export default class ScopeTracker {
   /**
+   * The source with comments and string or character literals blanked out
+   * and split into lines. Every line and column matches the source, so all
+   * reads in this class agree on what counts as code.
+   */
+  private static codeLines(source: string): string[] {
+    return blankNonCode(source).split("\n");
+  }
+
+  /**
    * Get the name of a context (scope or function) at the given cursor position
    * Uses pattern matching to identify context boundaries and brace tracking for scope
    */
@@ -55,7 +63,7 @@ export default class ScopeTracker {
     matcher: RegExp | ((line: string) => string | null),
     cursorCharacter?: number,
   ): string | null {
-    const lines = source.split("\n");
+    const lines = ScopeTracker.codeLines(source);
     let currentName: string | null = null;
     let braceDepth = 0;
     let blockStartDepth = 0;
@@ -69,20 +77,13 @@ export default class ScopeTracker {
       if (lineNum === cursorLine && cursorCharacter !== undefined) {
         line = line.substring(0, cursorCharacter);
       }
-      const trimmed = line.trim();
-
-      // Skip comment lines
-      if (isCommentLine(trimmed)) continue;
-
-      // Remove inline comments
-      const clean = stripComments(line);
 
       // Check for context start (scope/function declaration)
       let matchedName: string | null = null;
       if (typeof matcher === "function") {
-        matchedName = matcher(clean);
+        matchedName = matcher(line);
       } else {
-        const match = matcher.exec(clean);
+        const match = matcher.exec(line);
         if (match) {
           matchedName = match[1];
         }
@@ -91,7 +92,7 @@ export default class ScopeTracker {
       if (matchedName) {
         currentName = matchedName;
         blockStartDepth = braceDepth;
-        const braceState = trackBraces(clean, braceDepth);
+        const braceState = trackBraces(line, braceDepth);
         braceDepth = braceState.depth;
         if (
           braceState.closedToDepth !== null &&
@@ -104,7 +105,7 @@ export default class ScopeTracker {
       }
 
       // Track braces and detect context exit
-      const braceState = trackBraces(clean, braceDepth);
+      const braceState = trackBraces(line, braceDepth);
       braceDepth = braceState.depth;
 
       // If we closed below the block start depth, we've exited the context
@@ -128,8 +129,8 @@ export default class ScopeTracker {
   static getRegisterBlock(textBefore: string): "register" | "group" | null {
     const stack: Array<"register" | "group" | "other"> = [];
     let opener = "";
-    for (const line of textBefore.split("\n")) {
-      for (const ch of stripComments(line)) {
+    for (const line of ScopeTracker.codeLines(textBefore)) {
+      for (const ch of line) {
         if (ch === "{") {
           stack.push(ScopeTracker.blockKind(opener, stack.at(-1)));
           opener = "";
