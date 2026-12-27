@@ -11,7 +11,6 @@ import * as vscode from "vscode";
 import { ISymbolInfo } from "./types";
 import {
   findSymbolByName,
-  findSymbolWithFallback,
   parseMemberAccessChain,
   resolveChainStart,
   resolveNextParent,
@@ -81,10 +80,11 @@ export default class SymbolResolver {
    * Resolve the symbol at a cursor position, handling:
    *  - the whole dot-chain before the word, walked as completion walks it
    *  - `this` → current scope, `global` → top-level
-   *  - local-first, then workspace fallback
+   *  - the document's own symbols, then those of the files it includes
    *
-   * Hover and go to definition still take the first match in the whole
-   * workspace index, which depends on the order of indexing: issue #38.
+   * No step searches the whole workspace: a name cnx cannot reach has no
+   * definition, whatever else the workspace holds or in whatever order its
+   * files were indexed (issue #38).
    */
   resolveAtPosition(
     lineText: string,
@@ -104,6 +104,8 @@ export default class SymbolResolver {
         localSymbols,
         documentUri,
         documentSource,
+        cursorLine,
+        isTopLevel,
       );
     }
 
@@ -111,7 +113,7 @@ export default class SymbolResolver {
       chain,
       documentSource,
       cursorLine,
-      this.workspaceSymbols(localSymbols, documentUri, documentSource),
+      this.visibleSymbols(localSymbols, documentUri, documentSource),
     );
     if (!parentId) {
       return undefined;
@@ -142,7 +144,7 @@ export default class SymbolResolver {
   }
 
   /**
-   * Resolve a symbol with a parent constraint: local → workspace → findDefinition.
+   * Resolve a symbol with a parent constraint: the document, then its includes.
    */
   private resolveWithParent(
     word: string,
@@ -154,49 +156,52 @@ export default class SymbolResolver {
     const local = findSymbolByName(localSymbols, word, parentName);
     if (local) return { ...local, source: "local" };
 
-    if (this.workspaceIndex) {
-      const wsSymbol = findSymbolByName(
-        this.workspaceIndex.getAllSymbols(),
-        word,
-        parentName,
-      );
-      if (wsSymbol) return { ...wsSymbol, source: "workspace" };
+    if (!this.workspaceIndex) return undefined;
 
-      const def = this.workspaceIndex.findDefinition(
-        word,
-        documentUri,
-        parentName,
-        source,
-      );
-      if (def) return { ...def, source: "workspace" };
-    }
-
-    return undefined;
+    const included = findSymbolByName(
+      this.workspaceIndex.getIncludedSymbols(documentUri, source),
+      word,
+      parentName,
+    );
+    return included ? { ...included, source: "workspace" } : undefined;
   }
 
   /**
-   * Resolve a symbol without parent constraint: local → workspace.
+   * Resolve a bare name (no parent chain): the current scope's member, else a
+   * top-level symbol, from the document and then its includes. `global.name`
+   * accepts only a top-level symbol.
    */
   private resolveWithoutParent(
     word: string,
     localSymbols: ISymbolInfo[],
     documentUri: vscode.Uri,
-    source?: string,
+    source: string,
+    cursorLine: number,
+    topLevelOnly: boolean,
   ): IResolvedSymbol | undefined {
-    const local = findSymbolWithFallback(localSymbols, word);
+    const containers = topLevelOnly
+      ? []
+      : [
+          ScopeTracker.getCurrentScope(source, cursorLine),
+          ScopeTracker.getCurrentRegister(source, cursorLine),
+        ].filter((name): name is string => name !== null);
+    const find = (symbols: ISymbolInfo[]): ISymbolInfo | undefined => {
+      for (const parent of containers) {
+        const member = findSymbolByName(symbols, word, parent);
+        if (member) return member;
+      }
+      return findSymbolByName(symbols, word, null);
+    };
+
+    const local = find(localSymbols);
     if (local) return { ...local, source: "local" };
 
-    if (this.workspaceIndex) {
-      const def = this.workspaceIndex.findDefinition(
-        word,
-        documentUri,
-        undefined,
-        source,
-      );
-      if (def) return { ...def, source: "workspace" };
-    }
+    if (!this.workspaceIndex) return undefined;
 
-    return undefined;
+    const included = find(
+      this.workspaceIndex.getIncludedSymbols(documentUri, source),
+    );
+    return included ? { ...included, source: "workspace" } : undefined;
   }
 
   // --------------------------------------------------------------------------
@@ -339,25 +344,6 @@ export default class SymbolResolver {
 
     return [
       ...localSymbols,
-      ...this.workspaceIndex.getIncludedSymbols(documentUri, source),
-    ];
-  }
-
-  /**
-   * The document's own symbols, then every symbol of the workspace and of
-   * the document's includes. The document's symbols come first, so they win
-   * a name lookup.
-   */
-  private workspaceSymbols(
-    localSymbols: ISymbolInfo[],
-    documentUri: vscode.Uri,
-    source?: string,
-  ): ISymbolInfo[] {
-    if (!this.workspaceIndex) return localSymbols;
-
-    return [
-      ...localSymbols,
-      ...this.workspaceIndex.getAllSymbols(),
       ...this.workspaceIndex.getIncludedSymbols(documentUri, source),
     ];
   }

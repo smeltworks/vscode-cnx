@@ -406,17 +406,17 @@ describe("SymbolResolver", () => {
   });
 
   describe("resolveAtPosition — cross-file", () => {
-    it("falls back to workspace for unknown symbol", () => {
-      const workspaceSymbol = makeSymbol({
-        name: "RemoteScope",
-        fullName: "RemoteScope",
-        kind: "namespace",
-        line: 1,
-        sourceFile: "/other/file.cnx",
-      });
+    const remoteScope = makeSymbol({
+      name: "RemoteScope",
+      fullName: "RemoteScope",
+      kind: "namespace",
+      line: 1,
+      sourceFile: "/other/file.cnx",
+    });
 
+    it("resolves a symbol from a file the document includes", () => {
       const mockWI = makeMockWorkspaceIndex({
-        findDefinition: vi.fn().mockReturnValue(workspaceSymbol),
+        getIncludedSymbols: vi.fn().mockReturnValue([remoteScope]),
       });
       const resolver = new SymbolResolver(mockWI);
 
@@ -433,12 +433,28 @@ describe("SymbolResolver", () => {
       expect(result).toBeDefined();
       expect(result!.name).toBe("RemoteScope");
       expect(result!.source).toBe("workspace");
-      expect(mockWI.findDefinition).toHaveBeenCalledWith(
+      expect(result!.sourceFile).toBe("/other/file.cnx");
+    });
+
+    it("ignores a symbol that is only in an unrelated workspace file", () => {
+      const mockWI = makeMockWorkspaceIndex({
+        getAllSymbols: vi.fn().mockReturnValue([remoteScope]),
+        findDefinition: vi.fn().mockReturnValue(remoteScope),
+        getIncludedSymbols: vi.fn().mockReturnValue([]),
+      });
+      const resolver = new SymbolResolver(mockWI);
+
+      const result = resolver.resolveAtPosition(
+        "  RemoteScope.init();",
         "RemoteScope",
-        expect.anything(),
-        undefined,
+        { startCharacter: 2 },
         "",
+        0,
+        [],
+        Uri.file("/test/file.cnx"),
       );
+
+      expect(result).toBeUndefined();
     });
 
     it("does not resolve to wrong scope when multiple scopes share method name", () => {
@@ -489,9 +505,7 @@ describe("SymbolResolver", () => {
       }
     });
 
-    it("fallback passes parent to findDefinition for correct scope resolution", () => {
-      // When getAllSymbols misses the symbol but findDefinition
-      // can find it via name + parent matching
+    it("resolves a member of an included scope by its parent", () => {
       const sensorInit = makeSymbol({
         name: "initialize",
         fullName: "SensorProcessor_initialize",
@@ -502,16 +516,7 @@ describe("SymbolResolver", () => {
       });
 
       const mockWI = makeMockWorkspaceIndex({
-        // getAllSymbols returns nothing (simulates indexing gap)
-        getAllSymbols: vi.fn().mockReturnValue([]),
-        findDefinition: vi.fn(
-          (name: string, _fromFile?: unknown, parent?: string) => {
-            const all = [sensorInit];
-            return all.find(
-              (s) => s.name === name && (parent ? s.parent === parent : true),
-            );
-          },
-        ),
+        getIncludedSymbols: vi.fn().mockReturnValue([sensorInit]),
       });
       const resolver = new SymbolResolver(mockWI);
 
@@ -530,12 +535,6 @@ describe("SymbolResolver", () => {
       expect(result!.parent).toBe("SensorProcessor");
       expect(result!.sourceFile).toBe("/project/SensorProcessor.cnx");
       expect(result!.source).toBe("workspace");
-      expect(mockWI.findDefinition).toHaveBeenCalledWith(
-        "initialize",
-        expect.anything(),
-        "SensorProcessor",
-        "",
-      );
     });
 
     it("resolves cross-file member access with parent awareness", () => {
@@ -549,7 +548,8 @@ describe("SymbolResolver", () => {
       });
 
       const mockWI = makeMockWorkspaceIndex({
-        getAllSymbols: vi.fn().mockReturnValue([memberSymbol]),
+        getAllSymbols: vi.fn().mockReturnValue([]),
+        getIncludedSymbols: vi.fn().mockReturnValue([memberSymbol]),
       });
       const resolver = new SymbolResolver(mockWI);
 
@@ -568,6 +568,36 @@ describe("SymbolResolver", () => {
       expect(result!.name).toBe("init");
       expect(result!.parent).toBe("RemoteScope");
       expect(result!.source).toBe("workspace");
+    });
+
+    it("does not take another scope's member for a bare name in a function", () => {
+      const displayLevel = makeSymbol({
+        name: "level",
+        fullName: "Display__level",
+        kind: "variable",
+        parent: "Display",
+        type: "u32",
+        line: 2,
+      });
+      const source = [
+        "scope Display {",
+        "  public mut u32 level <- 0;",
+        "}",
+        "u32 doubled(u32 level) {",
+        "  return level * 2;",
+        "}",
+      ].join("\n");
+      const result = new SymbolResolver(null).resolveAtPosition(
+        "  return level * 2;",
+        "level",
+        { startCharacter: 9 },
+        source,
+        4,
+        [displayLevel],
+        Uri.file("/test/locals.cnx"),
+      );
+
+      expect(result).toBeUndefined();
     });
   });
 

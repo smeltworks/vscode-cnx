@@ -156,4 +156,12 @@ export default class ScopeTracker {
       matchFunctionDeclaration,
     );
   }
+
+  static getCurrentRegister(source: string, cursorLine: number): string | null {
+    return ScopeTracker.getContext(
+      source,
+      cursorLine,
+      /\bregister\s+(\w+)\s*\{/,
+    );
+  }
 }
