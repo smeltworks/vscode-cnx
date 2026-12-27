@@ -48,6 +48,12 @@ void use(
 ) {
 }
 
+void nested(
+    Pair<FIRST,
+        Box<SECOND> > value
+) {
+}
+
 FlexCAN_T4<CAN1,
     RX_SIZE_256,
     TX_SIZE_16

@@ -89,17 +89,24 @@ function scopesOf(
   rendered: ITokenized,
   lineText: string,
   tokenText: string,
+  occurrence = 0,
 ): string[] {
   let lineIndex = rendered.lines.indexOf(lineText);
   if (lineIndex === -1) {
     lineIndex = rendered.lines.findIndex((line) => line.includes(lineText));
   }
   expect(lineIndex, `line holding ${lineText}`).toBeGreaterThanOrEqual(0);
-  const charIndex = rendered.lines[lineIndex].indexOf(tokenText);
-  expect(
-    charIndex,
-    `token ${tokenText} on line ${lineText}`,
-  ).toBeGreaterThanOrEqual(0);
+  const line = rendered.lines[lineIndex];
+  let charIndex = -1;
+  let fromIndex = 0;
+  for (let count = 0; count <= occurrence; count++) {
+    charIndex = line.indexOf(tokenText, fromIndex);
+    expect(
+      charIndex,
+      `token ${tokenText} on line ${lineText}`,
+    ).toBeGreaterThanOrEqual(0);
+    fromIndex = charIndex + tokenText.length;
+  }
   const token = rendered.tokens[lineIndex].find(
     (each) => each.startIndex <= charIndex && charIndex < each.endIndex,
   );
@@ -359,8 +366,12 @@ describe("shipped grammar tokenization", () => {
   });
 
   describe("template types (#27)", () => {
-    const scopesOn = (lineText: string, token: string): string[] =>
-      scopesOf(renderedFixture("templates.cnx"), lineText, token);
+    const scopesOn = (
+      lineText: string,
+      token: string,
+      occurrence = 0,
+    ): string[] =>
+      scopesOf(renderedFixture("templates.cnx"), lineText, token, occurrence);
 
     it.each([
       ["u32 LIMIT <- 5;", "<-", "keyword.operator.assignment.cnx"],
@@ -588,6 +599,29 @@ describe("shipped grammar tokenization", () => {
         scopesOn("        RX_SIZE_256, TX_SIZE_16> bus", "RX_SIZE_256"),
       ).toContain("entity.name.type.template-argument.cnx");
       expect(scopesOn("        RX_SIZE_256, TX_SIZE_16> bus", ">")).toContain(
+        "punctuation.definition.template.end.cnx",
+      );
+    });
+
+    it("scopes nested templates inside wrapped template parameters", () => {
+      expect(scopesOn("    Pair<FIRST,", "Pair")).toContain(
+        "entity.name.type.template.cnx",
+      );
+      expect(scopesOn("    Pair<FIRST,", "<")).toContain(
+        "punctuation.definition.template.begin.cnx",
+      );
+      const inner = "        Box<SECOND> > value";
+      expect(scopesOn(inner, "Box")).toContain("entity.name.type.template.cnx");
+      expect(scopesOn(inner, "<")).toContain(
+        "punctuation.definition.template.begin.cnx",
+      );
+      expect(scopesOn(inner, "SECOND")).toContain(
+        "entity.name.type.template-argument.cnx",
+      );
+      expect(scopesOn(inner, ">", 0)).toContain(
+        "punctuation.definition.template.end.cnx",
+      );
+      expect(scopesOn(inner, ">", 1)).toContain(
         "punctuation.definition.template.end.cnx",
       );
     });
