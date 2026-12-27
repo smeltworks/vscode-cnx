@@ -12,6 +12,13 @@ import { IWorkspaceConfig, ISymbolInfo } from "./types";
 import IncludeResolver from "./IncludeResolver";
 import CnxServerClient from "../server/CnxServerClient";
 
+/** One piece of a glob path segment */
+type SegmentToken =
+  | { kind: "star" }
+  | { kind: "any" }
+  | { kind: "literal"; char: string }
+  | { kind: "class"; spec: string };
+
 /**
  * Scans workspace folders, indexes .cnx and header files,
  * and manages file change events for re-indexing.
@@ -267,15 +274,17 @@ export default class WorkspaceScanner {
     const segments = relative.split("/").filter(Boolean);
 
     for (const pattern of patterns) {
-      const patternSegments = pattern
-        .replace(/\\/g, "/")
-        .split("/")
-        .filter(Boolean);
-      if (
-        patternSegments.length > 0 &&
-        WorkspaceScanner.matchesSegments(segments, patternSegments)
-      ) {
-        return true;
+      for (const expanded of WorkspaceScanner.expandBraces(pattern)) {
+        const patternSegments = expanded
+          .replace(/\\/g, "/")
+          .split("/")
+          .filter(Boolean);
+        if (
+          patternSegments.length > 0 &&
+          WorkspaceScanner.matchesSegments(segments, patternSegments)
+        ) {
+          return true;
+        }
       }
     }
     return false;
@@ -309,33 +318,181 @@ export default class WorkspaceScanner {
     return previous[segments.length];
   }
 
-  /** Match one path segment against a glob segment with `*` and `?` */
+  /**
+   * Expand brace alternatives in a glob (`{build,dist}`), including nested
+   * ones, with a cap so a pathological pattern cannot explode
+   */
+  private static expandBraces(pattern: string): string[] {
+    const MAX_EXPANSIONS = 256;
+    const expanded: string[] = [];
+    const pending = [pattern];
+
+    while (pending.length > 0) {
+      const current = pending.pop()!;
+      const group = WorkspaceScanner.findBraceGroup(current);
+      if (!group) {
+        expanded.push(current);
+        continue;
+      }
+      const prefix = current.slice(0, group.open);
+      const suffix = current.slice(group.close + 1);
+      for (const alternative of group.alternatives) {
+        pending.push(prefix + alternative + suffix);
+        if (expanded.length + pending.length >= MAX_EXPANSIONS) break;
+      }
+      if (expanded.length + pending.length >= MAX_EXPANSIONS) break;
+    }
+
+    return expanded;
+  }
+
+  /** Find the first brace group with alternatives in a glob */
+  private static findBraceGroup(pattern: string): {
+    open: number;
+    close: number;
+    alternatives: string[];
+  } | null {
+    for (let open = 0; open < pattern.length; open++) {
+      if (pattern[open] !== "{") continue;
+      let depth = 0;
+      let commaCount = 0;
+
+      for (let i = open; i < pattern.length; i++) {
+        const ch = pattern[i];
+        if (ch === "{") {
+          depth++;
+        } else if (ch === "}") {
+          depth--;
+          if (depth === 0) {
+            if (commaCount > 0) {
+              const alternatives = WorkspaceScanner.splitTopLevelCommas(
+                pattern.slice(open + 1, i),
+              );
+              if (alternatives.length > 1) {
+                return { open, close: i, alternatives };
+              }
+            }
+            break;
+          }
+        } else if (ch === "," && depth === 1) {
+          commaCount++;
+        }
+      }
+    }
+    return null;
+  }
+
+  /** Split brace contents on commas that are not inside a nested brace */
+  private static splitTopLevelCommas(contents: string): string[] {
+    const parts: string[] = [];
+    let depth = 0;
+    let start = 0;
+
+    for (let i = 0; i < contents.length; i++) {
+      const ch = contents[i];
+      if (ch === "{") depth++;
+      else if (ch === "}") depth--;
+      else if (ch === "," && depth === 0) {
+        parts.push(contents.slice(start, i));
+        start = i + 1;
+      }
+    }
+    parts.push(contents.slice(start));
+    return parts;
+  }
+
+  /**
+   * Match one path segment against a glob segment with `*`, `?`, `[...]`
+   * classes and `{...}` alternatives
+   */
   private static matchesSegment(segment: string, pattern: string): boolean {
+    const tokens = WorkspaceScanner.tokenizeSegment(pattern);
     let s = 0;
-    let p = 0;
+    let t = 0;
     let star = -1;
     let matched = 0;
 
     while (s < segment.length) {
-      if (
-        p < pattern.length &&
-        (pattern[p] === "?" || pattern[p] === segment[s])
-      ) {
+      const token = tokens[t];
+      if (token && WorkspaceScanner.matchesToken(segment[s], token)) {
         s++;
-        p++;
-      } else if (p < pattern.length && pattern[p] === "*") {
-        star = p++;
+        t++;
+      } else if (token?.kind === "star") {
+        star = t++;
         matched = s;
       } else if (star !== -1) {
-        p = star + 1;
+        t = star + 1;
         s = ++matched;
       } else {
         return false;
       }
     }
 
-    while (p < pattern.length && pattern[p] === "*") p++;
-    return p === pattern.length;
+    while (tokens[t]?.kind === "star") t++;
+    return t === tokens.length;
+  }
+
+  /** Split a glob segment into literal, wildcard and character-class tokens */
+  private static tokenizeSegment(pattern: string): SegmentToken[] {
+    const tokens: SegmentToken[] = [];
+    let i = 0;
+
+    while (i < pattern.length) {
+      const ch = pattern[i];
+      if (ch === "*") {
+        if (tokens.at(-1)?.kind !== "star") tokens.push({ kind: "star" });
+        i++;
+      } else if (ch === "?") {
+        tokens.push({ kind: "any" });
+        i++;
+      } else if (ch === "[") {
+        let close = i + 1;
+        if (pattern[close] === "!" || pattern[close] === "^") close++;
+        if (pattern[close] === "]") close++;
+        while (close < pattern.length && pattern[close] !== "]") close++;
+        if (close < pattern.length) {
+          tokens.push({ kind: "class", spec: pattern.slice(i + 1, close) });
+          i = close + 1;
+        } else {
+          tokens.push({ kind: "literal", char: ch });
+          i++;
+        }
+      } else {
+        tokens.push({ kind: "literal", char: ch });
+        i++;
+      }
+    }
+
+    return tokens;
+  }
+
+  /** Whether one character matches a glob segment token */
+  private static matchesToken(character: string, token: SegmentToken): boolean {
+    if (token.kind === "any") return true;
+    if (token.kind === "literal") return token.char === character;
+    if (token.kind === "star") return false;
+    return WorkspaceScanner.matchesClass(character, token.spec);
+  }
+
+  /** Whether a character matches a `[...]` class body */
+  private static matchesClass(character: string, spec: string): boolean {
+    const negated = spec[0] === "!" || spec[0] === "^";
+    const body = negated ? spec.slice(1) : spec;
+    let found = false;
+
+    for (let i = 0; i < body.length; i++) {
+      if (
+        i + 2 < body.length &&
+        body[i + 1] === "-" &&
+        body[i] <= body[i + 2]
+      ) {
+        if (character >= body[i] && character <= body[i + 2]) found = true;
+        i += 2;
+      } else if (body[i] === character) {
+        found = true;
+      }
+    }
+    return negated ? !found : found;
   }
 
   /**
