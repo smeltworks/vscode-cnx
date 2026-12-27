@@ -753,6 +753,54 @@ describe("register member completions", () => {
     expect(await labelsAt(content)).toEqual(MODIFIERS);
   });
 
+  it("shows a register member's type when sent and never guesses u32", () => {
+    const provider = new CnxCompletionProvider(new SymbolResolver(null));
+    const symbols: ISymbolInfo[] = [
+      { name: "Mixed", fullName: "Mixed", id: "Mixed", kind: "register" },
+      {
+        name: "DR",
+        fullName: "Mixed.DR",
+        id: "Mixed.DR",
+        parentId: "Mixed",
+        parent: "Mixed",
+        kind: "registerMember",
+        type: "u32",
+        accessModifier: "rw",
+      },
+      {
+        name: "PSR",
+        fullName: "Mixed.PSR",
+        id: "Mixed.PSR",
+        parentId: "Mixed",
+        parent: "Mixed",
+        kind: "registerMember",
+        accessModifier: "ro",
+      },
+      {
+        name: "LOAD",
+        fullName: "Mixed.LOAD",
+        id: "Mixed.LOAD",
+        parentId: "Mixed",
+        parent: "Mixed",
+        kind: "registerMember",
+        type: "u8",
+        accessModifier: "wo",
+      },
+    ];
+    const details = Object.fromEntries(
+      callGetMemberCompletions(provider, symbols, ["Mixed"], null, null).map(
+        (item) => [String(item.label), item.detail],
+      ),
+    );
+
+    expect(details).toEqual({
+      DR: "u32 rw",
+      PSR: "ro",
+      LOAD: "u8 wo",
+    });
+    expect(details.PSR).not.toContain("u32");
+  });
+
   it("offers types after an access modifier, in a register and in a group", async () => {
     const types = await labelsAt("register R {\n    0x00 rw ");
     expect(types).toContain("u32");

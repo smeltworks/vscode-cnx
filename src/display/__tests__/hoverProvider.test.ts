@@ -329,6 +329,57 @@ describe("CnxHoverProvider", () => {
       expect(text).toContain("*Access:* write-1-to-clear");
       expect(text).toContain("*Register:* GPIO7");
     });
+
+    const hoverOnMember = async (type: string | undefined): Promise<string> => {
+      const source = ["register Mixed {", "    0x08 ro u8 PSR,", "}"].join(
+        "\n",
+      );
+      const symbols = [
+        { name: "Mixed", fullName: "Mixed", id: "Mixed", kind: "register" },
+        {
+          name: "PSR",
+          fullName: "Mixed.PSR",
+          id: "Mixed.PSR",
+          parentId: "Mixed",
+          parent: "Mixed",
+          kind: "registerMember",
+          ...(type ? { type } : {}),
+          accessModifier: "ro",
+          line: 2,
+        },
+      ];
+      const provider = new CnxHoverProvider(
+        new SymbolResolver(null),
+        undefined,
+        createMockExtensionContext(() => ({
+          success: true,
+          errors: [],
+          symbols,
+        })),
+      );
+      const hover = await provider.provideHover(
+        editor.createMockTextDocument({
+          content: source,
+          uri: editor.Uri.file("/test/mixed.cnx"),
+          fileName: "/test/mixed.cnx",
+        }) as never,
+        new vscode.Position(1, 18),
+        editor.createMockCancellationToken() as never,
+      );
+      return (hover!.contents as unknown as vscode.MarkdownString).value;
+    };
+
+    it("shows the member's width when the server sends it", async () => {
+      const text = await hoverOnMember("u8");
+      expect(text).toContain("```cnx\nu8 ro\n```");
+      expect(text).not.toContain("u32");
+    });
+
+    it("shows no width when the server sends no type", async () => {
+      const text = await hoverOnMember(undefined);
+      expect(text).toContain("```cnx\nro\n```");
+      expect(text).not.toContain("u32");
+    });
   });
 
   describe("keyword hover", () => {

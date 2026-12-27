@@ -463,8 +463,9 @@ function buildRegisterMemberHover(
 ): void {
   const { symbol, displayName, displayParent } = ctx;
   const access = symbol.accessModifier || "rw";
+  const type = symbol.type ? `${symbol.type} ` : "";
   md.appendMarkdown(`**register member** \`${displayName}\`\n\n`);
-  md.appendCodeblock(`${symbol.type || "u32"} ${access}`, "cnx");
+  md.appendCodeblock(`${type}${access}`, "cnx");
   md.appendMarkdown(`\n*Access:* ${getAccessDescription(access)}`);
   if (displayParent) {
     md.appendMarkdown(`\n\n*Register:* ${displayParent}`);
