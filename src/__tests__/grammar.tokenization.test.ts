@@ -484,6 +484,60 @@ describe("shipped grammar tokenization", () => {
       );
     });
 
+    it.each([
+      ["COUNT<LIMIT\n&& COUNT > 0\nreturn;\n", "COUNT<LIMIT", "&& COUNT > 0"],
+      [
+        "if (\n    COUNT<LIMIT\n    && COUNT > 0\n) {\n    return;\n}\n",
+        "COUNT<LIMIT",
+        "&& COUNT > 0",
+      ],
+    ])(
+      "does not open a template on a tight comparison",
+      (source, lessLine, greaterLine) => {
+        const rendered = tokenize(source);
+        const less = scopesOf(rendered, lessLine, "<");
+        expect(less).toContain("keyword.operator.comparison.cnx");
+        expect(less).not.toContain("punctuation.definition.template.begin.cnx");
+        const greater = scopesOf(rendered, greaterLine, ">");
+        expect(greater).toContain("keyword.operator.comparison.cnx");
+        expect(greater).not.toContain(
+          "punctuation.definition.template.end.cnx",
+        );
+        expect(scopesOf(rendered, "return;", "return")).toContain(
+          "keyword.control.cnx",
+        );
+      },
+    );
+
+    it.each([
+      [
+        "COUNT < /* upper\nbound */ LIMIT\n&& COUNT > 0\nreturn;\n",
+        "COUNT < /* upper",
+        "&& COUNT > 0",
+      ],
+      [
+        "if (\n    COUNT < /* upper\n    bound */ LIMIT\n    && COUNT > 0\n) {\n    return;\n}\n",
+        "COUNT < /* upper",
+        "&& COUNT > 0",
+      ],
+    ])(
+      "does not open a template on a comparison followed by a multiline block comment",
+      (source, lessLine, greaterLine) => {
+        const rendered = tokenize(source);
+        const less = scopesOf(rendered, lessLine, "<");
+        expect(less).toContain("keyword.operator.comparison.cnx");
+        expect(less).not.toContain("punctuation.definition.template.begin.cnx");
+        const greater = scopesOf(rendered, greaterLine, ">");
+        expect(greater).toContain("keyword.operator.comparison.cnx");
+        expect(greater).not.toContain(
+          "punctuation.definition.template.end.cnx",
+        );
+        expect(scopesOf(rendered, "return;", "return")).toContain(
+          "keyword.control.cnx",
+        );
+      },
+    );
+
     it("allows comments between template arguments", () => {
       const inline =
         "FlexCAN_T4<CAN1, /* controller; bus */ RX_SIZE_256, TX_SIZE_16> can3;";
