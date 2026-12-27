@@ -52,6 +52,21 @@ describe("WorkspaceScanner indexing exclusion globs", () => {
     expect(excluded("node_modules/pkg/a.cnx", "**/node_modules/**")).toBe(true);
   });
 
+  it("keeps a comma inside a bracket class within a brace alternative", () => {
+    const pattern = "**/{dist,out[!,.]}/**";
+    expect(excluded("dist/output.cnx", pattern)).toBe(true);
+    expect(excluded("out1/output.cnx", pattern)).toBe(true);
+    expect(excluded("out,/output.cnx", pattern)).toBe(false);
+    expect(excluded("out./output.cnx", pattern)).toBe(false);
+  });
+
+  it("keeps a brace inside a bracket class within a brace alternative", () => {
+    const pattern = "**/{dist,[{]}/**";
+    expect(excluded("dist/output.cnx", pattern)).toBe(true);
+    expect(excluded("{/output.cnx", pattern)).toBe(true);
+    expect(excluded("a/output.cnx", pattern)).toBe(false);
+  });
+
   it("matches star and question-mark wildcards within a segment", () => {
     expect(excluded("src/file.cnx", "**/*.cnx")).toBe(true);
     expect(excluded("src/a1.cnx", "**/a?.cnx")).toBe(true);

@@ -359,6 +359,11 @@ export default class WorkspaceScanner {
 
       for (let i = open; i < pattern.length; i++) {
         const ch = pattern[i];
+        if (ch === "[") {
+          const close = WorkspaceScanner.findClosingBracket(pattern, i);
+          if (close !== -1) i = close;
+          continue;
+        }
         if (ch === "{") {
           depth++;
         } else if (ch === "}") {
@@ -390,6 +395,11 @@ export default class WorkspaceScanner {
 
     for (let i = 0; i < contents.length; i++) {
       const ch = contents[i];
+      if (ch === "[") {
+        const close = WorkspaceScanner.findClosingBracket(contents, i);
+        if (close !== -1) i = close;
+        continue;
+      }
       if (ch === "{") depth++;
       else if (ch === "}") depth--;
       else if (ch === "," && depth === 0) {
@@ -432,6 +442,15 @@ export default class WorkspaceScanner {
     return t === tokens.length;
   }
 
+  /** Index of the `]` closing a bracket class opened at `open`, or -1 */
+  private static findClosingBracket(pattern: string, open: number): number {
+    let close = open + 1;
+    if (pattern[close] === "!" || pattern[close] === "^") close++;
+    if (pattern[close] === "]") close++;
+    while (close < pattern.length && pattern[close] !== "]") close++;
+    return close < pattern.length ? close : -1;
+  }
+
   /** Split a glob segment into literal, wildcard and character-class tokens */
   private static tokenizeSegment(pattern: string): SegmentToken[] {
     const tokens: SegmentToken[] = [];
@@ -446,11 +465,8 @@ export default class WorkspaceScanner {
         tokens.push({ kind: "any" });
         i++;
       } else if (ch === "[") {
-        let close = i + 1;
-        if (pattern[close] === "!" || pattern[close] === "^") close++;
-        if (pattern[close] === "]") close++;
-        while (close < pattern.length && pattern[close] !== "]") close++;
-        if (close < pattern.length) {
+        const close = WorkspaceScanner.findClosingBracket(pattern, i);
+        if (close !== -1) {
           tokens.push({ kind: "class", spec: pattern.slice(i + 1, close) });
           i = close + 1;
         } else {
