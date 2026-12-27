@@ -229,6 +229,61 @@ export function stripComments(line: string): string {
   return result;
 }
 
+/**
+ * Where the comment that starts at `position` ends, or null when none starts
+ * there. A line comment ends before its line break.
+ */
+function commentEnd(source: string, position: number): number | null {
+  if (source.startsWith("//", position)) {
+    const lineEnd = source.indexOf("\n", position);
+    return lineEnd === -1 ? source.length : lineEnd;
+  }
+  if (source.startsWith("/*", position)) {
+    const close = source.indexOf("*/", position + 2);
+    return close === -1 ? source.length : close + 2;
+  }
+  return null;
+}
+
+/**
+ * Where the string or character literal that starts at `position` ends, or
+ * null when none starts there. One that never closes ends with its line.
+ */
+function literalEnd(source: string, position: number): number | null {
+  const quote = source[position];
+  if (quote !== '"' && quote !== "'") return null;
+
+  let at = position + 1;
+  while (at < source.length && source[at] !== "\n") {
+    if (source[at] === quote) return at + 1;
+    at += source[at] === "\\" ? 2 : 1;
+  }
+  return Math.min(at, source.length);
+}
+
+/**
+ * The source with every comment replaced by spaces. Line breaks stay, so a
+ * line and column in the result is the same line and column in the source.
+ * A `//` or `/*` inside a string or a character literal is not a comment,
+ * and a comment over several lines is blanked on each of them.
+ */
+export function blankComments(source: string): string {
+  let result = "";
+  let position = 0;
+  while (position < source.length) {
+    const end = commentEnd(source, position);
+    if (end === null) {
+      const next = literalEnd(source, position) ?? position + 1;
+      result += source.substring(position, next);
+      position = next;
+    } else {
+      result += source.substring(position, end).replaceAll(/[^\r\n]/g, " ");
+      position = end;
+    }
+  }
+  return result;
+}
+
 export function isCommentLine(trimmedLine: string): boolean {
   return (
     trimmedLine.startsWith("//") ||

@@ -4,6 +4,7 @@ import { extractTrailingWord } from "../utils";
 import { extractStructFields } from "../utils";
 import { parseMemberAccessChain } from "../utils";
 import { stripComments } from "../utils";
+import { blankComments } from "../utils";
 import { isCommentLine } from "../utils";
 import { countBraceChange } from "../utils";
 import { trackBraces } from "../utils";
@@ -33,6 +34,49 @@ describe("stripComments", () => {
 
   it("leaves code without comments unchanged", () => {
     expect(stripComments("int x = 5;")).toBe("int x = 5;");
+  });
+});
+
+describe("blankComments", () => {
+  it.each([
+    ["a line comment", "u8 a; // note\nu8 b;", "u8 a;        \nu8 b;"],
+    ["a block comment", "u8 /* width */ a;", "u8             a;"],
+    [
+      "a block comment over several lines",
+      "u8 a; /* one\ntwo\nthree */ u8 b;",
+      "u8 a;       \n   \n         u8 b;",
+    ],
+    [
+      "a block comment that never closes",
+      "u8 a; /* open\nu8 b;",
+      "u8 a;        \n     ",
+    ],
+    [
+      "a block opener inside a line comment",
+      "// see /* here\nu8 a;",
+      "              \nu8 a;",
+    ],
+    [
+      "a line comment inside a block comment",
+      "/* a // b */ u8 a;",
+      "             u8 a;",
+    ],
+  ])("blanks %s and keeps every position", (_label, source, expected) => {
+    expect(blankComments(source)).toBe(expected);
+  });
+
+  it.each([
+    ["a string", 'string<8> s <- "/* no */ // no";'],
+    ["a string with an escaped quote", 'string<8> s <- "\\"// no";'],
+    ["a character", "u8 slash <- '/'; u8 star <- '*';"],
+    ["a quote character", "u8 quote <- '\"'; u8 next <- 1;"],
+    ["a string that never closes", 'string<8> s <- "open\nu8 a;'],
+  ])("leaves %s as it is", (_label, source) => {
+    expect(blankComments(source)).toBe(source);
+  });
+
+  it("blanks a comment after a string on the same line", () => {
+    expect(blankComments('log("a//b"); // note')).toBe('log("a//b");        ');
   });
 });
 

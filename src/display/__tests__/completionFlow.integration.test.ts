@@ -336,6 +336,35 @@ describeIntegration("Completion Flow Integration", () => {
     });
   });
 
+  describeIntegration("an include that is commented out", () => {
+    it("Driver. shows nothing when only comments in an included file name driver.cnx", async () => {
+      index = createWorkspaceIndex(client);
+      await initializeWithFixtureDir(index, "commented-include");
+      provider = new CnxCompletionProvider(new SymbolResolver(index), index);
+
+      const main = loadFixture("commented-include", "main.cnx");
+      const driver = loadFixture("commented-include", "driver.cnx");
+      await index.getSymbolsForFileAsync(main.uri);
+      await index.getSymbolsForFileAsync(driver.uri);
+      const live = await client.parseSymbols(main.content, main.fsPath);
+
+      const members = (chain: string[]): string[] =>
+        completionNames(
+          getMemberCompletions(
+            provider,
+            live.symbols,
+            chain,
+            null,
+            "run",
+            main.uri,
+          ),
+        );
+
+      expect(members(["Middle"])).toEqual(["process"]);
+      expect(members(["Driver"])).toEqual([]);
+    });
+  });
+
   // ==========================================================================
   // global. completions
   // ==========================================================================

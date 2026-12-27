@@ -1,0 +1,3 @@
+scope Driver {
+  public void init() { }
+}

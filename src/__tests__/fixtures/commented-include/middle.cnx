@@ -1,0 +1,7 @@
+// #include "driver.cnx"
+/*
+#include "driver.cnx"
+*/
+scope Middle {
+  public void process() { }
+}

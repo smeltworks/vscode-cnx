@@ -933,3 +933,160 @@ describe("global keyword completions", () => {
     },
   );
 });
+
+// Issue #32: a name from an included file is offered only where it can be
+// written bare, by the rules of the language the file is in
+describe("plain completion of an included file's symbols", () => {
+  const DOCUMENT = "/project/main.cnx";
+
+  /** The labels offered at `u32 x <- ` in a file with these includes */
+  const labelsWith = async (
+    includes: Record<string, { symbols: object[]; includes?: string[] }>,
+    directIncludes: string[],
+  ): Promise<string[]> => {
+    WorkspaceIndex.getInstance().dispose();
+    const index = WorkspaceIndex.getInstance();
+    const internals = index as unknown as {
+      cache: { set: (...entry: unknown[]) => void };
+      headerCache: { set: (...entry: unknown[]) => void };
+      scanner: { includeDependencies: Map<string, string[]> };
+    };
+    for (const [file, { symbols, includes: nested }] of Object.entries(
+      includes,
+    )) {
+      const cache = file.endsWith(".cnx")
+        ? internals.cache
+        : internals.headerCache;
+      cache.set(
+        vscode.Uri.file(file),
+        symbols.map((symbol) => ({ ...symbol, sourceFile: file })),
+        Date.now(),
+        false,
+      );
+      internals.scanner.includeDependencies.set(file, nested ?? []);
+    }
+    internals.scanner.includeDependencies.set(DOCUMENT, directIncludes);
+
+    try {
+      const provider = new CnxCompletionProvider(
+        new SymbolResolver(index),
+        index,
+        {
+          debug: () => {},
+          serverClient: { parseSymbols: async () => ({ symbols: [] }) },
+        } as never,
+      );
+      const items = await provider.provideCompletionItems(
+        editor.createMockTextDocument({
+          content: "u32 x <- ",
+          uri: vscode.Uri.file(DOCUMENT),
+          fileName: DOCUMENT,
+        }) as never,
+        new vscode.Position(0, 9),
+        editor.createMockCancellationToken() as never,
+        editor.createMockCompletionContext() as never,
+      );
+      return items.map((item) => String(item.label));
+    } finally {
+      index.dispose();
+    }
+  };
+
+  // What parseSymbols sends for
+  // `scope Motor { public u8 speed <- 0; public enum State { IDLE } }`
+  const motor = [
+    { name: "Motor", fullName: "Motor", id: "Motor", kind: "namespace" },
+    {
+      name: "speed",
+      fullName: "Motor__speed",
+      id: "Motor.speed",
+      parentId: "Motor",
+      parent: "Motor",
+      kind: "variable",
+    },
+    {
+      name: "State",
+      fullName: "Motor__State",
+      id: "Motor.State",
+      parentId: "Motor",
+      parent: "Motor",
+      kind: "enum",
+    },
+    {
+      name: "IDLE",
+      fullName: "Motor__State__IDLE",
+      id: "Motor.State.IDLE",
+      parentId: "Motor.State",
+      parent: "Motor__State",
+      kind: "enumMember",
+    },
+  ];
+
+  it("offers an included cnx scope, and not its member by a bare name", async () => {
+    const labels = await labelsWith(
+      { "/project/motor.cnx": { symbols: motor } },
+      ["/project/motor.cnx"],
+    );
+
+    expect(labels).toContain("Motor");
+    expect(labels).not.toContain("speed");
+    expect(labels).not.toContain("State");
+    expect(labels).not.toContain("IDLE");
+  });
+
+  it("does the same for a file reached through an include of an include", async () => {
+    const labels = await labelsWith(
+      {
+        "/project/middle.cnx": {
+          symbols: [],
+          includes: ["/project/motor.cnx"],
+        },
+        "/project/motor.cnx": { symbols: motor },
+      },
+      ["/project/middle.cnx"],
+    );
+
+    expect(labels).toContain("Motor");
+    expect(labels).not.toContain("speed");
+  });
+
+  // The index keeps a header symbol's `parent`, as parseCHeader sends it for
+  // `enum Mode { MODE_IDLE, MODE_RUN };`
+  it("offers a C header's enumerators by their bare names, as C does", async () => {
+    const labels = await labelsWith(
+      {
+        "/project/api.h": {
+          symbols: [
+            { name: "Mode", fullName: "Mode", kind: "enum" },
+            {
+              name: "MODE_RUN",
+              fullName: "Mode.MODE_RUN",
+              kind: "enumMember",
+              parent: "Mode",
+            },
+          ],
+        },
+      },
+      ["/project/api.h"],
+    );
+
+    expect(labels).toContain("MODE_RUN");
+  });
+
+  // parseCHeader sends `typedef struct { int a; } Pair;` as a struct and a type
+  it("offers a C header's typedef'd struct once", async () => {
+    const labels = await labelsWith(
+      {
+        "/project/api.h": {
+          symbols: [
+            { name: "Pair", fullName: "Pair", kind: "struct" },
+            { name: "Pair", fullName: "Pair", kind: "type" },
+          ],
+        },
+      },
+      ["/project/api.h"],
+    );
+
+    expect(labels.filter((label) => label === "Pair")).toEqual(["Pair"]);
+  });
+});

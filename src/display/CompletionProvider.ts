@@ -320,6 +320,37 @@ function createIncludedSymbolCompletion(
 }
 
 /**
+ * Whether an included file's symbol can be written by its bare name. A cnx
+ * file's member needs its scope or type before it, as a member of the
+ * document itself does. A C or C++ header follows its own language, which
+ * puts an enum's members in the scope around the enum.
+ */
+function isBareNameOfInclude(
+  symbol: ISymbolInfo & { sourceFile?: string },
+): boolean {
+  const isMember = Boolean(symbol.parentId ?? symbol.parent);
+  const isHeaderEnumMember =
+    symbol.kind === "enumMember" && !symbol.sourceFile?.endsWith(".cnx");
+  return !isMember || isHeaderEnumMember;
+}
+
+/**
+ * The items with each label once, the first one kept. parseCHeader sends a
+ * typedef'd struct twice, as "struct" and as "type".
+ */
+function uniqueByLabel(
+  items: vscode.CompletionItem[],
+): vscode.CompletionItem[] {
+  const labels = new Set<string>();
+  return items.filter((item) => {
+    const label = String(item.label);
+    if (labels.has(label)) return false;
+    labels.add(label);
+    return true;
+  });
+}
+
+/**
  * cnx Completion Provider
  * Provides context-aware autocomplete for cnx source files
  * Queries C/C++ extension for stdlib and Arduino completions via generated .c/.cpp files
@@ -704,14 +735,7 @@ export default class CnxCompletionProvider
       ...symbols.filter(isMemberType).map(createSymbolCompletion),
       ...included.filter(isMemberType).map(createIncludedSymbolCompletion),
     ];
-    // parseCHeader sends a typedef'd struct twice, as "struct" and as "type"
-    const labels = new Set<string>();
-    return items.filter((item) => {
-      const label = String(item.label);
-      if (labels.has(label)) return false;
-      labels.add(label);
-      return true;
-    });
+    return uniqueByLabel(items);
   }
 
   /**
@@ -783,15 +807,15 @@ export default class CnxCompletionProvider
       items.push(createSymbolCompletion(sym));
     }
 
-    // Add symbols from included headers
+    // Add the symbols of included files that can be written by a bare name
     if (this.workspaceIndex && documentUri) {
-      const headerSymbols = this.workspaceIndex.getIncludedSymbols(documentUri);
-      for (const sym of headerSymbols) {
+      const included = this.workspaceIndex.getIncludedSymbols(documentUri);
+      for (const sym of included.filter(isBareNameOfInclude)) {
         items.push(createIncludedSymbolCompletion(sym));
       }
     }
 
-    return items;
+    return uniqueByLabel(items);
   }
 
   /**

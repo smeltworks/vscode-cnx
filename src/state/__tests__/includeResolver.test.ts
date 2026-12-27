@@ -210,6 +210,66 @@ describe("IncludeResolver path boundary validation", () => {
   });
 });
 
+describe("extractIncludes", () => {
+  const pathsIn = (source: string): string[] =>
+    new IncludeResolver().extractIncludes(source).map((each) => each.path);
+
+  it("reads quoted and angle includes with their line numbers", () => {
+    const includes = new IncludeResolver().extractIncludes(
+      ['#include "driver.cnx"', "", "#include <Arduino.h>"].join("\n"),
+    );
+
+    expect(includes).toEqual([
+      { path: "driver.cnx", isSystem: false, line: 1 },
+      { path: "Arduino.h", isSystem: true, line: 3 },
+    ]);
+  });
+
+  it.each([
+    ["a line comment", '// #include "driver.cnx"'],
+    ["an indented line comment", '    // #include "driver.cnx"'],
+    ["a block comment on one line", '/* #include "driver.cnx" */'],
+    ["a block comment over several lines", '/*\n#include "driver.cnx"\n*/'],
+    ["a comment after code", 'u8 a; // #include "driver.cnx"'],
+  ])("leaves out an include inside %s", (_label, source) => {
+    expect(pathsIn(source)).toEqual([]);
+  });
+
+  it.each([
+    ["a comment after it", '#include "driver.cnx" // the motor driver'],
+    [
+      "a block comment before it on the line",
+      '/* motor */ #include "driver.cnx"',
+    ],
+    [
+      "a block comment that closed on the line above",
+      '/* motor\n*/\n#include "driver.cnx"',
+    ],
+    [
+      "a line comment that holds a block opener above it",
+      '// see /* here\n#include "driver.cnx"',
+    ],
+    [
+      "a string that holds a block opener above it",
+      'string<8> s <- "/*";\n#include "driver.cnx"',
+    ],
+  ])("keeps an include with %s", (_label, source) => {
+    expect(pathsIn(source)).toEqual(["driver.cnx"]);
+  });
+
+  it("keeps a path that holds two slashes", () => {
+    expect(pathsIn("#include <sys//types.h>")).toEqual(["sys//types.h"]);
+  });
+
+  it("gives the line of an include that follows a block comment", () => {
+    const [include] = new IncludeResolver().extractIncludes(
+      '/*\n#include "old.cnx"\n*/\n#include "driver.cnx"',
+    );
+
+    expect(include).toEqual({ path: "driver.cnx", isSystem: false, line: 4 });
+  });
+});
+
 describe("path boundary validation concept", () => {
   it("detects path traversal beyond workspace root", () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cnx-test-"));
