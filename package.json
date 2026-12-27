@@ -1,11 +1,15 @@
 {
-  "name": "vscode-c-next",
-  "displayName": "C-Next",
-  "description": "Syntax highlighting, live C preview, and IntelliSense for C-Next, a safer C for embedded systems",
+  "name": "vscode-cnx",
+  "displayName": "cnx",
+  "description": "Syntax highlighting, live C preview, and IntelliSense for cnx, a safer C for embedded systems",
   "version": "1.0.0",
   "publisher": "jlaustill",
   "license": "MIT",
   "icon": "images/icon.png",
+  "galleryBanner": {
+    "color": "#151311",
+    "theme": "dark"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/smeltworks/vscode-cnx"
@@ -23,8 +27,7 @@
     "Snippets"
   ],
   "keywords": [
-    "c-next",
-    "cnext",
+    "cnx",
     "embedded",
     "systems programming",
     "transpiler"
@@ -34,89 +37,92 @@
   "contributes": {
     "languages": [
       {
-        "id": "cnext",
+        "id": "cnx",
         "aliases": [
-          "C-Next",
-          "cnext"
+          "cnx"
         ],
         "extensions": [
           ".cnx"
         ],
-        "configuration": "./language-configuration.json"
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./images/icon.svg",
+          "dark": "./images/icon.svg"
+        }
       }
     ],
     "grammars": [
       {
-        "language": "cnext",
-        "scopeName": "source.cnext",
-        "path": "./syntaxes/cnext.tmLanguage.json"
+        "language": "cnx",
+        "scopeName": "source.cnx",
+        "path": "./syntaxes/cnx.tmLanguage.json"
       }
     ],
     "snippets": [
       {
-        "language": "cnext",
-        "path": "./snippets/cnext.json"
+        "language": "cnx",
+        "path": "./snippets/cnx.json"
       }
     ],
     "commands": [
       {
-        "command": "cnext.openPreview",
+        "command": "cnx.openPreview",
         "title": "Open Preview",
-        "category": "C-Next"
+        "category": "cnx"
       },
       {
-        "command": "cnext.openPreviewToSide",
+        "command": "cnx.openPreviewToSide",
         "title": "Open Preview to the Side",
-        "category": "C-Next"
+        "category": "cnx"
       }
     ],
     "menus": {
       "editor/title": [
         {
-          "when": "resourceLangId == cnext",
-          "command": "cnext.openPreviewToSide",
+          "when": "resourceLangId == cnx",
+          "command": "cnx.openPreviewToSide",
           "group": "navigation"
         }
       ],
       "commandPalette": [
         {
-          "command": "cnext.openPreview",
-          "when": "resourceLangId == cnext"
+          "command": "cnx.openPreview",
+          "when": "resourceLangId == cnx"
         },
         {
-          "command": "cnext.openPreviewToSide",
-          "when": "resourceLangId == cnext"
+          "command": "cnx.openPreviewToSide",
+          "when": "resourceLangId == cnx"
         }
       ]
     },
     "keybindings": [
       {
-        "command": "cnext.openPreview",
+        "command": "cnx.openPreview",
         "key": "ctrl+shift+v",
         "mac": "cmd+shift+v",
-        "when": "resourceLangId == cnext"
+        "when": "resourceLangId == cnx"
       },
       {
-        "command": "cnext.openPreviewToSide",
+        "command": "cnx.openPreviewToSide",
         "key": "ctrl+k v",
         "mac": "cmd+k v",
-        "when": "resourceLangId == cnext"
+        "when": "resourceLangId == cnx"
       }
     ],
     "configuration": {
-      "title": "C-Next",
+      "title": "cnx",
       "properties": {
-        "cnext.preview.updateDelay": {
+        "cnx.preview.updateDelay": {
           "type": "number",
           "default": 300,
           "description": "Delay in milliseconds before updating the preview after typing"
         },
-        "cnext.preview.showLineNumbers": {
+        "cnx.preview.showLineNumbers": {
           "type": "boolean",
           "default": true,
           "description": "Show line numbers in the C preview"
         },
-        "cnext.includePaths": {
+        "cnx.includePaths": {
           "type": "array",
           "items": {
             "type": "string"
@@ -124,7 +130,7 @@
           "default": [],
           "description": "Additional include paths for resolving local #include \"header.h\" directives"
         },
-        "cnext.sdkIncludePaths": {
+        "cnx.sdkIncludePaths": {
           "type": "array",
           "items": {
             "type": "string"
@@ -132,7 +138,7 @@
           "default": [],
           "description": "SDK include paths for resolving headers (e.g., Teensy, STM32 SDK paths)"
         },
-        "cnext.indexing.excludePatterns": {
+        "cnx.indexing.excludePatterns": {
           "type": "array",
           "items": {
             "type": "string"
@@ -144,22 +150,22 @@
           ],
           "description": "Glob patterns for files/folders to exclude from workspace indexing"
         },
-        "cnext.transpile.generateCFile": {
+        "cnx.transpile.generateCFile": {
           "type": "boolean",
           "default": true,
           "description": "Automatically generate .c file alongside .cnx file (enables C/C++ IntelliSense for stdlib functions)"
         },
-        "cnext.transpile.updateDelay": {
+        "cnx.transpile.updateDelay": {
           "type": "number",
           "default": 500,
           "description": "Delay in milliseconds before updating the .c file after typing"
         },
-        "cnext.serverPath": {
+        "cnx.serverPath": {
           "type": "string",
           "default": "",
-          "description": "Custom path to cnext binary (leave empty for auto-detection)"
+          "description": "Custom path to cnx binary (leave empty for auto-detection)"
         },
-        "cnext.serverTimeout": {
+        "cnx.serverTimeout": {
           "type": "number",
           "default": 30000,
           "description": "Request timeout in milliseconds for server communication"
@@ -170,9 +176,11 @@
       "explorer.fileNesting.enabled": true,
       "explorer.fileNesting.expand": false,
       "explorer.fileNesting.patterns": {
-        "*.cnx": "${capture}.c, ${capture}.cpp, ${capture}.h, ${capture}.hpp"
+        "*.cnx": "${capture}.c, ${capture}.cpp, ${capture}.h, ${capture}.hpp",
+        "*.expected.c": "${capture}.expected.cpp, ${capture}.expected.h, ${capture}.expected.hpp, ${capture}.expected.error, ${capture}.expected.out",
+        "*.expected.cpp": "${capture}.expected.h, ${capture}.expected.hpp, ${capture}.expected.error, ${capture}.expected.out"
       },
-      "[cnext]": {
+      "[cnx]": {
         "editor.defaultFormatter": "esbenp.prettier-vscode",
         "editor.formatOnSave": true
       }

@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 
-/** Regex for C-Next identifiers, shared across providers */
+/** Regex for cnx identifiers, shared across providers */
 const IDENTIFIER_PATTERN = /[a-zA-Z_]\w*/;
 
 /** Word context extracted from a document position */

@@ -1,10 +1,10 @@
 import * as vscode from "vscode";
 import * as path from "path";
 
-const EXTENSION_ID = "jlaustill.vscode-c-next";
+const EXTENSION_ID = "jlaustill.vscode-cnx";
 
 /**
- * Activate the C-Next extension and return it.
+ * Activate the cnx extension and return it.
  * Opens a .cnx file to trigger activation if needed.
  */
 export async function activateExtension(): Promise<vscode.Extension<unknown>> {
@@ -14,7 +14,7 @@ export async function activateExtension(): Promise<vscode.Extension<unknown>> {
   }
 
   if (!ext.isActive) {
-    // Opening a .cnx file triggers activation via onLanguage:cnext
+    // Opening a .cnx file triggers activation via onLanguage:cnx
     const fixtureUri = getFixtureUri("hello.cnx");
     await vscode.workspace.openTextDocument(fixtureUri);
     await ext.activate();

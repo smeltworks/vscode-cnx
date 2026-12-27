@@ -1,16 +1,16 @@
 import * as vscode from "vscode";
-import CNextServerClient from "./server/CNextServerClient";
+import CnxServerClient from "./server/CnxServerClient";
 
 /**
  * Shared extension context
  * Replaces exported module-level globals with an injectable object
  */
-export default class CNextExtensionContext {
+export default class CnxExtensionContext {
   readonly outputChannel: vscode.OutputChannel;
 
   readonly lastGoodOutputPath: Map<string, string> = new Map();
 
-  serverClient: CNextServerClient | null = null;
+  serverClient: CnxServerClient | null = null;
 
   constructor(outputChannel: vscode.OutputChannel) {
     this.outputChannel = outputChannel;
@@ -19,7 +19,7 @@ export default class CNextExtensionContext {
   /**
    * Set the server client
    */
-  setServerClient(client: CNextServerClient): void {
+  setServerClient(client: CnxServerClient): void {
     this.serverClient = client;
   }
 

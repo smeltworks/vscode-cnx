@@ -20,7 +20,7 @@ describe("IncludeResolver path boundary validation", () => {
   let includeDir: string;
 
   beforeEach(() => {
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cnext-test-"));
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cnx-test-"));
     srcDir = path.join(tmpDir, "src");
     includeDir = path.join(tmpDir, "include");
     fs.mkdirSync(srcDir, { recursive: true });
@@ -33,7 +33,7 @@ describe("IncludeResolver path boundary validation", () => {
 
   it("blocks path traversal that escapes workspace root", () => {
     // Create a file outside workspace to prove it exists but should be blocked
-    const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), "cnext-outside-"));
+    const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), "cnx-outside-"));
     const outsideFile = path.join(outsideDir, "secret.h");
     fs.writeFileSync(outsideFile, "// secret");
 
@@ -101,7 +101,7 @@ describe("IncludeResolver path boundary validation", () => {
 
   it("blocks traversal via local include paths", () => {
     // Even with local include paths, traversal beyond workspace should be blocked
-    const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), "cnext-outside-"));
+    const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), "cnx-outside-"));
     const outsideFile = path.join(outsideDir, "evil.h");
     fs.writeFileSync(outsideFile, "// evil");
 
@@ -125,7 +125,7 @@ describe("IncludeResolver path boundary validation", () => {
 
   it("allows SDK include paths without boundary checking", () => {
     // SDK paths are user-configured and trusted, no boundary check
-    const sdkDir = fs.mkdtempSync(path.join(os.tmpdir(), "cnext-sdk-"));
+    const sdkDir = fs.mkdtempSync(path.join(os.tmpdir(), "cnx-sdk-"));
     const sdkHeader = path.join(sdkDir, "Arduino.h");
     fs.writeFileSync(sdkHeader, "// Arduino SDK");
 
@@ -163,7 +163,7 @@ describe("IncludeResolver path boundary validation", () => {
   });
 
   it("blocks paths with workspace root as prefix but different directory", () => {
-    // e.g., workspace is /tmp/cnext-test-XXX, attacker creates /tmp/cnext-test-XXX-evil/
+    // e.g., workspace is /tmp/cnx-test-XXX, attacker creates /tmp/cnx-test-XXX-evil/
     const evilDir = tmpDir + "-evil";
     fs.mkdirSync(evilDir, { recursive: true });
     const evilFile = path.join(evilDir, "evil.h");
@@ -212,7 +212,7 @@ describe("IncludeResolver path boundary validation", () => {
 
 describe("path boundary validation concept", () => {
   it("detects path traversal beyond workspace root", () => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cnext-test-"));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cnx-test-"));
     const srcDir = path.join(tmpDir, "src");
     fs.mkdirSync(srcDir, { recursive: true });
 
@@ -224,7 +224,7 @@ describe("path boundary validation concept", () => {
   });
 
   it("normal relative includes stay within workspace", () => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cnext-test-"));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cnx-test-"));
     const srcDir = path.join(tmpDir, "src");
     const includeDir = path.join(tmpDir, "include");
     fs.mkdirSync(srcDir, { recursive: true });

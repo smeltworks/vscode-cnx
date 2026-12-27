@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from "vitest";
 import * as vscode from "vscode";
-import CNextDefinitionProvider from "../DefinitionProvider";
+import CnxDefinitionProvider from "../DefinitionProvider";
 import SymbolResolver from "../../state/SymbolResolver";
-import type CNextExtensionContext from "../../ExtensionContext";
+import type CnxExtensionContext from "../../ExtensionContext";
 import type { ISymbolInfo } from "../../state/types";
 
 /**
@@ -10,7 +10,7 @@ import type { ISymbolInfo } from "../../state/types";
  */
 function createMockExtensionContext(
   parseSymbolsFn: (...args: unknown[]) => unknown,
-): CNextExtensionContext {
+): CnxExtensionContext {
   return {
     outputChannel: vscode.createMockOutputChannel("Test"),
     lastGoodOutputPath: new Map(),
@@ -20,7 +20,7 @@ function createMockExtensionContext(
     },
     debug: () => {},
     setServerClient: () => {},
-  } as unknown as CNextExtensionContext;
+  } as unknown as CnxExtensionContext;
 }
 
 /**
@@ -46,7 +46,7 @@ function createResolver(workspaceSymbols: ISymbolInfo[] = []): SymbolResolver {
   );
 }
 
-describe("CNextDefinitionProvider", () => {
+describe("CnxDefinitionProvider", () => {
   describe("top-level symbol resolution", () => {
     it("resolves a top-level symbol to a Location in the current document", async () => {
       const source = ["void setup() {", "  setup();", "}"].join("\n");
@@ -69,7 +69,7 @@ describe("CNextDefinitionProvider", () => {
       }));
 
       const resolver = createResolver();
-      const provider = new CNextDefinitionProvider(resolver, mockCtx);
+      const provider = new CnxDefinitionProvider(resolver, mockCtx);
 
       const document = vscode.createMockTextDocument({
         content: source,
@@ -143,7 +143,7 @@ describe("CNextDefinitionProvider", () => {
       }));
 
       const resolver = createResolver(workspaceSymbols);
-      const provider = new CNextDefinitionProvider(resolver, mockCtx);
+      const provider = new CnxDefinitionProvider(resolver, mockCtx);
 
       const document = vscode.createMockTextDocument({
         content: source,
@@ -187,7 +187,7 @@ describe("CNextDefinitionProvider", () => {
       }));
 
       const resolver = createResolver();
-      const provider = new CNextDefinitionProvider(resolver, mockCtx);
+      const provider = new CnxDefinitionProvider(resolver, mockCtx);
 
       const document = vscode.createMockTextDocument({
         content: source,
@@ -209,7 +209,7 @@ describe("CNextDefinitionProvider", () => {
 
     it("returns null for a cancelled request", async () => {
       const resolver = createResolver();
-      const provider = new CNextDefinitionProvider(resolver);
+      const provider = new CnxDefinitionProvider(resolver);
 
       const document = vscode.createMockTextDocument({
         content: "void main() {}",
@@ -235,7 +235,7 @@ describe("CNextDefinitionProvider", () => {
         symbols: [],
       }));
 
-      const provider = new CNextDefinitionProvider(resolver, mockCtx);
+      const provider = new CnxDefinitionProvider(resolver, mockCtx);
 
       const document = vscode.createMockTextDocument({
         content: "  \n  ",
@@ -273,7 +273,7 @@ describe("CNextDefinitionProvider", () => {
       // Server returns no symbols (unavailable)
       const mockCtx = createMockExtensionContext(() => null);
       const resolver = createResolver(workspaceSymbols);
-      const provider = new CNextDefinitionProvider(resolver, mockCtx);
+      const provider = new CnxDefinitionProvider(resolver, mockCtx);
 
       const document = vscode.createMockTextDocument({
         content: source,

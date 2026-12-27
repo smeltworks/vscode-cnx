@@ -1,19 +1,20 @@
 /**
  * Integration Test — Layer 1: Server Client
- * Tests the real cnext --serve server parsing in isolation.
+ * Tests the real cnx --serve server parsing in isolation.
  * Validates symbol structure returned by the real transpiler.
  */
 
+import * as path from "node:path";
 import { afterAll, beforeAll, expect, it } from "vitest";
 import {
   describeIntegration,
   startServerClient,
   loadFixture,
 } from "../../__tests__/helpers";
-import CNextServerClient from "../CNextServerClient";
+import CnxServerClient from "../CnxServerClient";
 
 describeIntegration("ServerClient Integration", () => {
-  let client: CNextServerClient;
+  let client: CnxServerClient;
 
   beforeAll(async () => {
     client = await startServerClient();
@@ -168,5 +169,28 @@ describeIntegration("ServerClient Integration", () => {
     expect(reset!.parent).toBeUndefined();
     expect(reset!.parentId).toBeUndefined();
     expect(reset!.id).toBe("resetCounters");
+  });
+});
+
+describeIntegration("CnxServerClient transpile", () => {
+  let client: CnxServerClient;
+
+  beforeAll(async () => {
+    client = await startServerClient();
+  });
+
+  afterAll(async () => {
+    await client.stop();
+  });
+
+  it("transpiles a file whose target is named in cnx.config.json", async () => {
+    const { content, fsPath } = loadFixture("config-target", "main.cnx");
+    await client.initialize(path.dirname(fsPath));
+
+    const result = await client.transpile(content, fsPath);
+
+    expect(result.errors).toEqual([]);
+    expect(result.success).toBe(true);
+    expect(result.code).toContain("blinkCount");
   });
 });

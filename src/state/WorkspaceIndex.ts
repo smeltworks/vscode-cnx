@@ -18,7 +18,7 @@ import {
 } from "./types";
 import IncludeResolver from "./IncludeResolver";
 import { CACHE_CLEANUP_INTERVAL_MS } from "../constants/cacheCleanupIntervalMs";
-import CNextServerClient from "../server/CNextServerClient";
+import CnxServerClient from "../server/CnxServerClient";
 import WorkspaceScanner from "./WorkspaceScanner";
 
 /**
@@ -45,7 +45,7 @@ export default class WorkspaceIndex {
   private cleanupInterval: ReturnType<typeof setInterval> | null = null;
 
   /** Server client for parsing (set via setServerClient) */
-  private serverClient: CNextServerClient | null = null;
+  private serverClient: CnxServerClient | null = null;
 
   /** Scanner handles indexing, file watching, and dependency tracking */
   private readonly scanner: WorkspaceScanner;
@@ -75,7 +75,7 @@ export default class WorkspaceIndex {
    * Set the server client for parsing
    * Must be called before initialize() for full functionality
    */
-  setServerClient(client: CNextServerClient): void {
+  setServerClient(client: CnxServerClient): void {
     this.serverClient = client;
     this.scanner.setServerClient(client);
   }
@@ -165,7 +165,7 @@ export default class WorkspaceIndex {
    * Get all symbols from files directly included by a file.
    * Note: Only returns symbols from direct includes, not transitive
    * (A includes B includes C -- A won't see C's symbols). This is
-   * sufficient for typical C-Next projects with shallow include trees.
+   * sufficient for typical cnx projects with shallow include trees.
    * @param uri The source file to check includes for
    */
   getIncludedSymbols(uri: vscode.Uri): ISymbolInfo[] {

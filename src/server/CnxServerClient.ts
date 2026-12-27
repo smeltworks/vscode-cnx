@@ -1,13 +1,30 @@
 /**
- * CNextServerClient
- * Manages communication with the cnext --serve JSON-RPC server
+ * CnxServerClient
+ * Manages communication with the cnx --serve JSON-RPC server
  */
 
 import { spawn, ChildProcess } from "node:child_process";
 import { createInterface, Interface } from "node:readline";
-import * as path from "node:path";
 import * as fs from "node:fs";
 import * as vscode from "vscode";
+import resolveServerBinary, {
+  SERVER_INSTALL_HINT,
+} from "./resolveServerBinary";
+
+/**
+ * One error from the server. `message` opens with the error's code when it
+ * has one: `error[E0900]: cannot assign to read-only variable 'n'`.
+ */
+export interface ITranspileError {
+  line: number;
+  column: number;
+  message: string;
+  severity: "error" | "warning";
+  /** How to fix it */
+  helpText?: string;
+  /** Where the thing the error is about was declared */
+  declaredAt?: { sourcePath: string; line: number; column: number };
+}
 
 /**
  * Transpile result from server
@@ -15,12 +32,7 @@ import * as vscode from "vscode";
 interface ITranspileResult {
   success: boolean;
   code: string;
-  errors: Array<{
-    line: number;
-    column: number;
-    message: string;
-    severity: "error" | "warning";
-  }>;
+  errors: ITranspileError[];
   cppDetected?: boolean;
 }
 
@@ -79,9 +91,9 @@ interface IPendingRequest {
 }
 
 /**
- * Server client for cnext --serve
+ * Server client for cnx --serve
  */
-class CNextServerClient {
+class CnxServerClient {
   private process: ChildProcess | null = null;
 
   private readline: Interface | null = null;
@@ -114,18 +126,9 @@ class CNextServerClient {
 
     try {
       const serverPath = this.findServerBinary();
-      if (!serverPath) {
-        this.outputChannel.appendLine(
-          "C-Next server not found. Install with: npm i -g @jlaustill/cnext",
-        );
-        vscode.window.showWarningMessage(
-          "C-Next server not found. Install with: npm i -g @jlaustill/cnext",
-        );
-        return false;
-      }
 
       this.serverPath = serverPath;
-      this.outputChannel.appendLine(`Starting C-Next server: ${serverPath}`);
+      this.outputChannel.appendLine(`Starting cnx server: ${serverPath}`);
 
       // Check if this is a TypeScript file (development mode)
       const args = ["--serve"];
@@ -160,7 +163,7 @@ class CNextServerClient {
       // Handle process exit
       this.process.on("exit", (code, signal) => {
         this.outputChannel.appendLine(
-          `C-Next server exited (code: ${code}, signal: ${signal})`,
+          `cnx server exited (code: ${code}, signal: ${signal})`,
         );
         this.cleanup();
 
@@ -171,20 +174,24 @@ class CNextServerClient {
           setTimeout(() => this.start(), 1000);
         } else if (code !== 0) {
           vscode.window.showErrorMessage(
-            "C-Next server crashed. Please check the output channel for details.",
+            "cnx server crashed. Please check the output channel for details.",
           );
         }
       });
 
-      this.process.on("error", (err) => {
+      this.process.on("error", (err: NodeJS.ErrnoException) => {
         this.outputChannel.appendLine(`Server error: ${err.message}`);
+        if (err.code === "ENOENT") {
+          this.outputChannel.appendLine(SERVER_INSTALL_HINT);
+          vscode.window.showWarningMessage(SERVER_INSTALL_HINT);
+        }
         this.cleanup();
       });
 
       // Verify server is responsive
       const version = await this.getVersion();
       if (version) {
-        this.outputChannel.appendLine(`C-Next server v${version} started`);
+        this.outputChannel.appendLine(`cnx server v${version} started`);
         this.isStarting = false;
         this.hasRestarted = false; // Reset so future crashes can trigger restart
         return true;
@@ -263,7 +270,7 @@ class CNextServerClient {
   }
 
   /**
-   * Transpile C-Next source code
+   * Transpile cnx source code
    */
   async transpile(
     source: string,
@@ -281,7 +288,7 @@ class CNextServerClient {
   }
 
   /**
-   * Parse symbols from C-Next source
+   * Parse symbols from cnx source
    */
   async parseSymbols(
     source: string,
@@ -317,43 +324,18 @@ class CNextServerClient {
   }
 
   /**
-   * Find the cnext binary
+   * Find the cnx binary
    */
-  private findServerBinary(): string | null {
-    const config = vscode.workspace.getConfiguration("cnext");
-    const customPath = config.get<string>("serverPath", "");
-
-    // 1. Check custom path from settings
-    if (customPath && fs.existsSync(customPath)) {
-      return customPath;
-    }
-
-    // 2. Check workspace node_modules
-    const workspaceFolders = vscode.workspace.workspaceFolders;
-    const binName = process.platform === "win32" ? "cnext.cmd" : "cnext";
-    if (workspaceFolders) {
-      for (const folder of workspaceFolders) {
-        const localPath = path.join(
-          folder.uri.fsPath,
-          "node_modules",
-          ".bin",
-          binName,
-        );
-        if (fs.existsSync(localPath)) {
-          return localPath;
-        }
-      }
-    }
-
-    // 3. Check if we're in development mode (running from source)
-    const devPath = path.join(__dirname, "..", "..", "..", "src", "index.ts");
-    if (fs.existsSync(devPath)) {
-      return devPath;
-    }
-
-    // 4. Fall back to global cnext (assumes it's in PATH)
-    // We'll verify it exists by trying to spawn it
-    return "cnext";
+  private findServerBinary(): string {
+    const config = vscode.workspace.getConfiguration("cnx");
+    return resolveServerBinary({
+      customPath: config.get<string>("serverPath", ""),
+      workspaceFolderPaths: (vscode.workspace.workspaceFolders ?? []).map(
+        (folder) => folder.uri.fsPath,
+      ),
+      platform: process.platform,
+      fileExists: fs.existsSync,
+    });
   }
 
   /**
@@ -370,7 +352,7 @@ class CNextServerClient {
       }
 
       const id = ++this.requestId;
-      const config = vscode.workspace.getConfiguration("cnext");
+      const config = vscode.workspace.getConfiguration("cnx");
       const timeout = config.get<number>("serverTimeout", 30000);
 
       // Set up timeout
@@ -444,4 +426,4 @@ class CNextServerClient {
   }
 }
 
-export default CNextServerClient;
+export default CnxServerClient;

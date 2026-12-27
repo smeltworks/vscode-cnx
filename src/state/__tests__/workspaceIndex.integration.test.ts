@@ -13,11 +13,11 @@ import {
   getWorkspaceInternals,
   initializeWithFixtureDir,
 } from "../../__tests__/helpers";
-import CNextServerClient from "../../server/CNextServerClient";
+import CnxServerClient from "../../server/CnxServerClient";
 import WorkspaceIndex from "../WorkspaceIndex";
 
 describeIntegration("WorkspaceIndex Integration", () => {
-  let client: CNextServerClient;
+  let client: CnxServerClient;
 
   beforeAll(async () => {
     client = await startServerClient();

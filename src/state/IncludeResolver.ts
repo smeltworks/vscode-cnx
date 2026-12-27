@@ -247,7 +247,7 @@ export default class IncludeResolver {
     };
 
     // Load from VS Code settings
-    const vsConfig = vscode.workspace.getConfiguration("cnext");
+    const vsConfig = vscode.workspace.getConfiguration("cnx");
     const userIncludePaths = vsConfig.get<string[]>("includePaths", []);
     const userSdkPaths = vsConfig.get<string[]>("sdkIncludePaths", []);
     const userExcludePatterns = vsConfig.get<string[]>(

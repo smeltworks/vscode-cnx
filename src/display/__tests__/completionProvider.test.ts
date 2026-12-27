@@ -1,22 +1,22 @@
 import { describe, it, expect } from "vitest";
 import * as fs from "node:fs";
 import * as vscode from "vscode";
-import CNextCompletionProvider, {
+import CnxCompletionProvider, {
   mapToCompletionKind,
   type TSymbolKind,
 } from "../CompletionProvider";
-import type { ISymbolInfo } from "../../server/CNextServerClient";
+import type { ISymbolInfo } from "../../server/CnxServerClient";
 import WorkspaceIndex from "../../state/WorkspaceIndex";
 import SymbolResolver from "../../state/SymbolResolver";
 
-describe("CNextCompletionProvider", () => {
+describe("CnxCompletionProvider", () => {
   it("should not write debug files to /tmp", () => {
     const source = fs.readFileSync(
       new URL("../CompletionProvider.ts", import.meta.url),
       "utf-8",
     );
-    expect(source).not.toContain("/tmp/cnext-completions.txt");
-    expect(source).not.toContain("/tmp/cnext-workspace-symbols.txt");
+    expect(source).not.toContain("/tmp/cnx-completions.txt");
+    expect(source).not.toContain("/tmp/cnx-workspace-symbols.txt");
   });
 });
 
@@ -114,7 +114,7 @@ describe("mapToCompletionKind", () => {
 
 // Helper to access private getMemberCompletions
 function callGetMemberCompletions(
-  provider: CNextCompletionProvider,
+  provider: CnxCompletionProvider,
   symbols: ISymbolInfo[],
   chain: string[],
   currentScope: string | null,
@@ -140,7 +140,7 @@ function names(items: vscode.CompletionItem[]): string[] {
 
 // Helper to access private filterCompletionsByPrefix
 function callFilterCompletionsByPrefix(
-  provider: CNextCompletionProvider,
+  provider: CnxCompletionProvider,
   items: vscode.CompletionItem[] | undefined,
   prefix: string,
 ): vscode.CompletionItem[] {
@@ -156,7 +156,7 @@ function callFilterCompletionsByPrefix(
 
 // Helper to access private addWorkspaceSymbols
 function callAddWorkspaceSymbols(
-  provider: CNextCompletionProvider,
+  provider: CnxCompletionProvider,
   allItems: vscode.CompletionItem[],
   symbols: vscode.SymbolInformation[] | undefined,
   prefix: string,
@@ -174,7 +174,7 @@ function callAddWorkspaceSymbols(
 
 // Helper to access private addArduinoFallbacks
 function callAddArduinoFallbacks(
-  provider: CNextCompletionProvider,
+  provider: CnxCompletionProvider,
   allItems: vscode.CompletionItem[],
   prefix: string,
 ): void {
@@ -190,7 +190,7 @@ function callAddArduinoFallbacks(
 
 // Helper to access private getNamedMemberCompletions
 function callGetNamedMemberCompletions(
-  provider: CNextCompletionProvider,
+  provider: CnxCompletionProvider,
   symbols: ISymbolInfo[],
   parentName: string,
 ): vscode.CompletionItem[] {
@@ -206,7 +206,7 @@ function callGetNamedMemberCompletions(
 
 describe("filterCompletionsByPrefix", () => {
   const resolver = new SymbolResolver(null);
-  const provider = new CNextCompletionProvider(resolver);
+  const provider = new CnxCompletionProvider(resolver);
 
   it("filters items by prefix", () => {
     const items = [
@@ -240,7 +240,7 @@ describe("filterCompletionsByPrefix", () => {
 
 describe("addWorkspaceSymbols", () => {
   const resolver = new SymbolResolver(null);
-  const provider = new CNextCompletionProvider(resolver);
+  const provider = new CnxCompletionProvider(resolver);
 
   it("adds workspace symbols not already in the list", () => {
     const allItems: vscode.CompletionItem[] = [
@@ -282,7 +282,7 @@ describe("addWorkspaceSymbols", () => {
 
 describe("addArduinoFallbacks", () => {
   const resolver = new SymbolResolver(null);
-  const provider = new CNextCompletionProvider(resolver);
+  const provider = new CnxCompletionProvider(resolver);
 
   it("adds Arduino globals matching prefix", () => {
     const allItems: vscode.CompletionItem[] = [];
@@ -303,7 +303,7 @@ describe("addArduinoFallbacks", () => {
 
 describe("getNamedMemberCompletions — type resolution", () => {
   const resolver = new SymbolResolver(null);
-  const provider = new CNextCompletionProvider(resolver);
+  const provider = new CnxCompletionProvider(resolver);
 
   it("resolves typed variable to struct members", () => {
     const symbols: ISymbolInfo[] = [
@@ -358,7 +358,7 @@ describe("getNamedMemberCompletions — type resolution", () => {
 
 describe("getMemberCompletions", () => {
   const resolver = new SymbolResolver(null);
-  const provider = new CNextCompletionProvider(resolver);
+  const provider = new CnxCompletionProvider(resolver);
 
   const scopeSymbols: ISymbolInfo[] = [
     { name: "LED", fullName: "LED", id: "LED", kind: "namespace" },
@@ -653,7 +653,7 @@ describe("getMemberCompletions", () => {
 
       // Create provider with the workspaceIndex
       const resolverWithIndex = new SymbolResolver(index);
-      const providerWithIndex = new CNextCompletionProvider(
+      const providerWithIndex = new CnxCompletionProvider(
         resolverWithIndex,
         index,
       );
@@ -682,7 +682,7 @@ describe("getMemberCompletions", () => {
 // ADR-072: a register member's completions come from the block the cursor is
 // in -- a register body, one of its offset groups, or neither
 describe("register member completions", () => {
-  const MODIFIERS = ["rw", "ro", "wo", "w1c", "w1s"];
+  const MODIFIERS = ["rw", "ro", "wo", "w1c", "w0c", "w1s"];
 
   const itemsAt = async (
     content: string,
@@ -691,7 +691,7 @@ describe("register member completions", () => {
   ): Promise<vscode.CompletionItem[]> => {
     const document = vscode.createMockTextDocument({ content });
     const lines = content.split("\n");
-    const provider = new CNextCompletionProvider(
+    const provider = new CnxCompletionProvider(
       new SymbolResolver(workspaceIndex ?? null),
       workspaceIndex,
       {
@@ -899,4 +899,37 @@ describe("register member completions", () => {
     expect(await labelsAt("register R {\n    BASE + O")).not.toEqual(MODIFIERS);
     expect(await labelsAt("register R {\n    (BASE ")).not.toEqual(MODIFIERS);
   });
+});
+
+describe("global keyword completions", () => {
+  // A blank line offers types only, so a word is under way
+  const labelsInFunction = async (): Promise<string[]> => {
+    const content = "void main() {\n    x";
+    const provider = new CnxCompletionProvider(
+      new SymbolResolver(null),
+      undefined,
+      {
+        debug: () => {},
+        serverClient: { parseSymbols: async () => ({ symbols: [] }) },
+      } as never,
+    );
+    const items = await provider.provideCompletionItems(
+      vscode.createMockTextDocument({ content }),
+      new vscode.Position(1, 5),
+      vscode.createMockCancellationToken(),
+      vscode.createMockCompletionContext(),
+    );
+    return items.map((item) => String(item.label));
+  };
+
+  it.each(["mut", "forever", "C_NULL"])("offers %s", async (word) => {
+    expect(await labelsInFunction()).toContain(word);
+  });
+
+  it.each(["sizeof", "const", "bitmap"])(
+    "does not offer %s, which cnx rejects",
+    async (word) => {
+      expect(await labelsInFunction()).not.toContain(word);
+    },
+  );
 });

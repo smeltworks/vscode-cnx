@@ -234,9 +234,9 @@ describe("findSymbolWithFallback", () => {
 // ============================================================================
 
 describe("concatParentName", () => {
-  it("concatenates parent and member with underscore", () => {
-    expect(concatParentName("LED", "toggle")).toBe("LED_toggle");
-    expect(concatParentName("Scope_Sub", "method")).toBe("Scope_Sub_method");
+  it("joins parent and member with two underscores (ADR-063)", () => {
+    expect(concatParentName("LED", "toggle")).toBe("LED__toggle");
+    expect(concatParentName("Scope__Sub", "method")).toBe("Scope__Sub__method");
   });
 
   it("returns just member when parent is empty", () => {
@@ -246,7 +246,7 @@ describe("concatParentName", () => {
 
 describe("buildQualifiedName", () => {
   it("builds qualified name with parent", () => {
-    expect(buildQualifiedName("LED", "toggle")).toBe("LED_toggle");
+    expect(buildQualifiedName("LED", "toggle")).toBe("LED__toggle");
   });
 
   it("returns just name when parent is undefined", () => {
@@ -280,7 +280,28 @@ describe("resolveChainStart", () => {
 });
 
 describe("resolveNextParent", () => {
-  it("uses underscore concatenation for registers", () => {
+  it("uses the id of a scope's register, which its members name as their parentId", () => {
+    // As cnx 0.5.0 reports `scope Motor { Timer TIM2(0x40000000); }`
+    const register: IMinimalSymbol = {
+      name: "TIM2",
+      fullName: "Motor__TIM2",
+      id: "Motor.TIM2",
+      parentId: "Motor",
+      kind: "register",
+    };
+    const member: IMinimalSymbol = {
+      name: "COUNT",
+      fullName: "Motor__TIM2.COUNT",
+      id: "Motor.TIM2.COUNT",
+      parentId: "Motor.TIM2",
+      kind: "registerMember",
+    };
+    expect(
+      resolveNextParent(register, "Motor", "TIM2", "Motor", [register, member]),
+    ).toBe("Motor.TIM2");
+  });
+
+  it("joins with the scope separator for registers", () => {
     const symbol: IMinimalSymbol = {
       name: "GPIO",
       fullName: "GPIO",
@@ -288,11 +309,11 @@ describe("resolveNextParent", () => {
       kind: "register",
     };
     expect(resolveNextParent(symbol, "Scope", "GPIO", null, [])).toBe(
-      "Scope_GPIO",
+      "Scope__GPIO",
     );
   });
 
-  it("uses underscore concatenation for namespaces", () => {
+  it("joins with the scope separator for namespaces", () => {
     const symbol: IMinimalSymbol = {
       name: "Sub",
       fullName: "Sub",
@@ -300,11 +321,11 @@ describe("resolveNextParent", () => {
       kind: "namespace",
     };
     expect(resolveNextParent(symbol, "Parent", "Sub", null, [])).toBe(
-      "Parent_Sub",
+      "Parent__Sub",
     );
   });
 
-  it("uses underscore concatenation when no type", () => {
+  it("joins with the scope separator when no type", () => {
     const symbol: IMinimalSymbol = {
       name: "field",
       fullName: "field",
@@ -312,7 +333,7 @@ describe("resolveNextParent", () => {
       kind: "field",
     };
     expect(resolveNextParent(symbol, "Struct", "field", null, [])).toBe(
-      "Struct_field",
+      "Struct__field",
     );
   });
 
@@ -395,7 +416,7 @@ describe("resolveNextParent", () => {
       type: "UnknownType",
     };
     expect(resolveNextParent(symbol, "reg", "pins", "Scope", [])).toBe(
-      "Scope_UnknownType",
+      "Scope__UnknownType",
     );
   });
 });
@@ -555,7 +576,7 @@ describe("extractStructFields", () => {
     expect(value!.type).toBe("f32");
     expect(value!.parent).toBe("TSensorValue");
     expect(value!.kind).toBe("field");
-    expect(value!.fullName).toBe("TSensorValue_value");
+    expect(value!.fullName).toBe("TSensorValue.value");
 
     const hw = fields.find((f) => f.name === "hasHardware");
     expect(hw).toBeDefined();

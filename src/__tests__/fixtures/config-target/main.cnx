@@ -1,0 +1,5 @@
+mut u32 blinkCount <- 0;
+
+void blink() {
+  blinkCount +<- 1;
+}

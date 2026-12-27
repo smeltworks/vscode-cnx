@@ -1,22 +1,23 @@
 import * as vscode from "vscode";
 import * as fs from "node:fs";
 import PreviewProvider from "./display/PreviewProvider";
-import CNextCompletionProvider from "./display/CompletionProvider";
-import CNextHoverProvider from "./display/HoverProvider";
-import CNextDefinitionProvider from "./display/DefinitionProvider";
+import CnxCompletionProvider from "./display/CompletionProvider";
+import CnxHoverProvider from "./display/HoverProvider";
+import CnxDefinitionProvider from "./display/DefinitionProvider";
 import WorkspaceIndex from "./state/WorkspaceIndex";
 import SymbolResolver from "./state/SymbolResolver";
-import CNextExtensionContext from "./ExtensionContext";
-import CNextServerClient from "./server/CNextServerClient";
+import CnxExtensionContext from "./ExtensionContext";
+import CnxServerClient from "./server/CnxServerClient";
 import StatusBar from "./display/StatusBar";
+import toDiagnostic from "./display/toDiagnostic";
 import { EDITOR_SWITCH_DEBOUNCE_MS } from "./constants/editorSwitchDebounceMs";
 import { DIAGNOSTIC_DEBOUNCE_MS } from "./constants/diagnosticDebounceMs";
 
 let diagnosticCollection: vscode.DiagnosticCollection;
 let previewProvider: PreviewProvider;
 let workspaceIndex: WorkspaceIndex;
-let extensionContext: CNextExtensionContext;
-let serverClient: CNextServerClient;
+let extensionContext: CnxExtensionContext;
+let serverClient: CnxServerClient;
 
 // Debounce timers for .c file generation
 const transpileTimers: Map<string, NodeJS.Timeout> = new Map();
@@ -28,10 +29,10 @@ let validateTimeout: NodeJS.Timeout | null = null;
 let editorSwitchTimeout: NodeJS.Timeout | null = null;
 
 /**
- * Validate a C-Next document and update diagnostics
+ * Validate a cnx document and update diagnostics
  */
 async function validateDocument(document: vscode.TextDocument): Promise<void> {
-  if (document.languageId !== "cnext") {
+  if (document.languageId !== "cnx") {
     return;
   }
 
@@ -51,52 +52,8 @@ async function validateDocument(document: vscode.TextDocument): Promise<void> {
     // Clear diagnostics for this specific document
     diagnosticCollection.delete(document.uri);
 
-    const diagnostics: vscode.Diagnostic[] = result.errors.map(
-      (error: {
-        line: number;
-        column: number;
-        message: string;
-        severity: string;
-      }) => {
-        // Try to find the end of the error token for better highlighting
-        const line = document.lineAt(Math.max(0, error.line - 1));
-        const lineText = line.text;
-
-        // Find word boundary after error position
-        let endColumn = error.column;
-        while (endColumn < lineText.length && /\w/.test(lineText[endColumn])) {
-          endColumn++;
-        }
-        // If no word found, highlight a few characters
-        if (endColumn === error.column) {
-          endColumn = Math.min(error.column + 5, lineText.length);
-        }
-
-        const range = new vscode.Range(
-          error.line - 1,
-          error.column,
-          error.line - 1,
-          endColumn,
-        );
-
-        const diagnostic = new vscode.Diagnostic(
-          range,
-          error.message,
-          error.severity === "error"
-            ? vscode.DiagnosticSeverity.Error
-            : vscode.DiagnosticSeverity.Warning,
-        );
-        diagnostic.source = "C-Next";
-        // Categorize error type based on message content
-        if (error.message.includes("Code generation failed")) {
-          diagnostic.code = "codegen-error";
-        } else if (error.message.includes("error[")) {
-          diagnostic.code = "analysis-error";
-        } else {
-          diagnostic.code = "parse-error";
-        }
-        return diagnostic;
-      },
+    const diagnostics = result.errors.map((error) =>
+      toDiagnostic(error, document),
     );
 
     diagnosticCollection.set(document.uri, diagnostics);
@@ -109,16 +66,16 @@ async function validateDocument(document: vscode.TextDocument): Promise<void> {
 }
 
 /**
- * Transpile a C-Next document and write the .c file alongside it
+ * Transpile a cnx document and write the .c file alongside it
  * Only writes if transpilation succeeds (preserves last good .c file)
  */
 async function transpileToFile(document: vscode.TextDocument): Promise<void> {
-  if (document.languageId !== "cnext") {
+  if (document.languageId !== "cnx") {
     return;
   }
 
   // Check if feature is enabled
-  const config = vscode.workspace.getConfiguration("cnext");
+  const config = vscode.workspace.getConfiguration("cnx");
   if (!config.get<boolean>("transpile.generateCFile", true)) {
     return;
   }
@@ -154,7 +111,7 @@ async function transpileToFile(document: vscode.TextDocument): Promise<void> {
         );
       } catch (err) {
         // Silently fail - don't interrupt the user's workflow
-        console.error("C-Next: Failed to write output file:", err);
+        console.error("cnx: Failed to write output file:", err);
       }
     }
     // If transpilation fails, we keep the last good .c/.cpp file
@@ -180,7 +137,7 @@ function scheduleTranspileToFile(document: vscode.TextDocument): void {
   }
 
   // Get debounce delay from settings
-  const config = vscode.workspace.getConfiguration("cnext");
+  const config = vscode.workspace.getConfiguration("cnx");
   const delay = config.get<number>("transpile.updateDelay", 500);
 
   // Schedule new transpile
@@ -195,16 +152,16 @@ function scheduleTranspileToFile(document: vscode.TextDocument): void {
 export async function activate(
   context: vscode.ExtensionContext,
 ): Promise<void> {
-  console.log("C-Next extension activated");
+  console.log("cnx extension activated");
 
   // Create output channel for debug logging
-  const outputChannel = vscode.window.createOutputChannel("C-Next");
+  const outputChannel = vscode.window.createOutputChannel("cnx");
   context.subscriptions.push(outputChannel);
-  extensionContext = new CNextExtensionContext(outputChannel);
-  outputChannel.appendLine("C-Next extension activated");
+  extensionContext = new CnxExtensionContext(outputChannel);
+  outputChannel.appendLine("cnx extension activated");
 
   // Start the server client
-  serverClient = new CNextServerClient(outputChannel);
+  serverClient = new CnxServerClient(outputChannel);
   const serverStarted = await serverClient.start();
   if (serverStarted) {
     extensionContext.setServerClient(serverClient);
@@ -232,7 +189,7 @@ export async function activate(
   }
 
   // Create diagnostic collection for errors
-  diagnosticCollection = vscode.languages.createDiagnosticCollection("cnext");
+  diagnosticCollection = vscode.languages.createDiagnosticCollection("cnx");
   context.subscriptions.push(diagnosticCollection);
 
   // Create preview provider
@@ -252,8 +209,8 @@ export async function activate(
     vscode.StatusBarAlignment.Right,
     100,
   );
-  statusBarItem.text = "$(database) C-Next";
-  statusBarItem.tooltip = "C-Next Workspace Index";
+  statusBarItem.text = "$(database) cnx";
+  statusBarItem.tooltip = "cnx Workspace Index";
   statusBarItem.show();
   context.subscriptions.push(statusBarItem);
   statusBar.setStatusBarItem(statusBarItem);
@@ -278,26 +235,23 @@ export async function activate(
   context.subscriptions.push(headerWatcher);
 
   // Register preview commands
-  const openPreview = vscode.commands.registerCommand(
-    "cnext.openPreview",
-    () => {
-      const editor = vscode.window.activeTextEditor;
-      if (editor?.document.languageId === "cnext") {
-        previewProvider.show(editor.document, vscode.ViewColumn.Active);
-      } else {
-        vscode.window.showWarningMessage("C-Next: Open a .cnx file first");
-      }
-    },
-  );
+  const openPreview = vscode.commands.registerCommand("cnx.openPreview", () => {
+    const editor = vscode.window.activeTextEditor;
+    if (editor?.document.languageId === "cnx") {
+      previewProvider.show(editor.document, vscode.ViewColumn.Active);
+    } else {
+      vscode.window.showWarningMessage("cnx: Open a .cnx file first");
+    }
+  });
 
   const openPreviewToSide = vscode.commands.registerCommand(
-    "cnext.openPreviewToSide",
+    "cnx.openPreviewToSide",
     () => {
       const editor = vscode.window.activeTextEditor;
-      if (editor?.document.languageId === "cnext") {
+      if (editor?.document.languageId === "cnx") {
         previewProvider.show(editor.document, vscode.ViewColumn.Beside);
       } else {
-        vscode.window.showWarningMessage("C-Next: Open a .cnx file first");
+        vscode.window.showWarningMessage("cnx: Open a .cnx file first");
       }
     },
   );
@@ -309,27 +263,23 @@ export async function activate(
 
   // Register completion provider
   const completionProvider = vscode.languages.registerCompletionItemProvider(
-    "cnext",
-    new CNextCompletionProvider(
-      symbolResolver,
-      workspaceIndex,
-      extensionContext,
-    ),
+    "cnx",
+    new CnxCompletionProvider(symbolResolver, workspaceIndex, extensionContext),
     ".", // Trigger on dot for member access
   );
   context.subscriptions.push(completionProvider);
 
   // Register hover provider
   const hoverProvider = vscode.languages.registerHoverProvider(
-    "cnext",
-    new CNextHoverProvider(symbolResolver, workspaceIndex, extensionContext),
+    "cnx",
+    new CnxHoverProvider(symbolResolver, workspaceIndex, extensionContext),
   );
   context.subscriptions.push(hoverProvider);
 
   // Register definition provider (Ctrl+Click / F12)
   const definitionProvider = vscode.languages.registerDefinitionProvider(
-    "cnext",
-    new CNextDefinitionProvider(symbolResolver, extensionContext),
+    "cnx",
+    new CnxDefinitionProvider(symbolResolver, extensionContext),
   );
   context.subscriptions.push(definitionProvider);
 
@@ -342,7 +292,7 @@ export async function activate(
 
   context.subscriptions.push(
     vscode.window.onDidChangeActiveTextEditor((editor) => {
-      if (editor?.document.languageId === "cnext") {
+      if (editor?.document.languageId === "cnx") {
         if (editorSwitchTimeout) {
           clearTimeout(editorSwitchTimeout);
         }
@@ -356,7 +306,7 @@ export async function activate(
     }),
 
     vscode.workspace.onDidChangeTextDocument((event) => {
-      if (event.document.languageId === "cnext") {
+      if (event.document.languageId === "cnx") {
         // Debounce diagnostics
         if (validateTimeout) {
           clearTimeout(validateTimeout);
@@ -379,7 +329,7 @@ export async function activate(
 
     // Scroll sync: update preview when cursor moves
     vscode.window.onDidChangeTextEditorSelection((event) => {
-      if (event.textEditor.document.languageId === "cnext") {
+      if (event.textEditor.document.languageId === "cnx") {
         const line = event.selections[0].active.line + 1; // Convert to 1-based
         previewProvider.scrollToLine(line);
       }
@@ -388,7 +338,7 @@ export async function activate(
 }
 
 export async function deactivate(): Promise<void> {
-  console.log("C-Next extension deactivated");
+  console.log("cnx extension deactivated");
 
   // Stop the server client
   if (serverClient) {

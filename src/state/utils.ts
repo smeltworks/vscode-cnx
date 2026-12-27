@@ -1,3 +1,5 @@
+import { QUALIFIED_NAME_SEPARATOR } from "../constants/qualifiedNameSeparator";
+
 export function isWordChar(code: number): boolean {
   return (
     (code >= 48 && code <= 57) || // 0-9
@@ -60,7 +62,7 @@ function tryParseField(
   return {
     id: `${currentStruct}.${name}`,
     name,
-    fullName: `${currentStruct}_${name}`,
+    fullName: `${currentStruct}.${name}`,
     kind: "field",
     type,
     parent: currentStruct,
@@ -322,14 +324,14 @@ export function findSymbolWithFallback<T extends IMinimalSymbol>(
 }
 
 export function concatParentName(parent: string, member: string): string {
-  return parent ? `${parent}_${member}` : member;
+  return parent ? `${parent}${QUALIFIED_NAME_SEPARATOR}${member}` : member;
 }
 
 export function buildQualifiedName(
   parent: string | undefined,
   name: string,
 ): string {
-  return parent ? `${parent}_${name}` : name;
+  return concatParentName(parent ?? "", name);
 }
 
 export function resolveChainStart(
@@ -353,7 +355,12 @@ export function resolveNextParent<T extends IMinimalSymbol>(
   currentScope: string | null,
   symbols: T[],
 ): string {
-  // For registers/namespaces or symbols without type info, use underscore concatenation
+  // If symbol has id and there are children using it as parentId, use id
+  if (symbol.id && symbols.some((s) => s.parentId === symbol.id)) {
+    return symbol.id;
+  }
+
+  // For registers/namespaces or symbols without type info, join the names
   if (
     symbol.kind === "register" ||
     symbol.kind === "namespace" ||
@@ -362,20 +369,17 @@ export function resolveNextParent<T extends IMinimalSymbol>(
     return concatParentName(currentParent, memberName);
   }
 
-  // If symbol has id and there are children using it as parentId, use id
-  if (symbol.id && symbols.some((s) => s.parentId === symbol.id)) {
-    return symbol.id;
-  }
-
   // For typed members, look up the type
   const typeName = symbol.type;
-  const scopedTypeName = currentScope
-    ? `${currentScope}_${typeName}`
-    : typeName;
+  const scopedTypeName = concatParentName(currentScope ?? "", typeName);
 
-  // Find the type symbol
+  // Find the type symbol. A type declared in a scope is named in full
+  // ("Motor__State") by the variables that have it.
   const typeSymbol = symbols.find(
-    (s) => s.name === scopedTypeName || s.name === typeName,
+    (s) =>
+      s.fullName === typeName ||
+      s.name === scopedTypeName ||
+      s.name === typeName,
   );
 
   if (typeSymbol) {

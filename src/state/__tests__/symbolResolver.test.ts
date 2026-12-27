@@ -486,7 +486,7 @@ describe("SymbolResolver", () => {
         }),
         makeSymbol({
           name: "GPIO7",
-          fullName: "Teensy4_GPIO7",
+          fullName: "Teensy4__GPIO7",
           kind: "register",
           parent: "Teensy4",
           line: 2,
@@ -504,8 +504,8 @@ describe("SymbolResolver", () => {
       );
 
       // "this" resolves to "Teensy4", then GPIO7 is a register under Teensy4
-      // resolveNextParent for registers uses underscore concatenation: "Teensy4_GPIO7"
-      expect(result).toBe("Teensy4_GPIO7");
+      // resolveNextParent for registers joins with cnx's "__" separator: "Teensy4__GPIO7"
+      expect(result).toBe("Teensy4__GPIO7");
     });
 
     it("resolves deep chain: ['this', 'GPIO7', 'DataRegister'] using resolveNextParent", () => {
@@ -529,16 +529,16 @@ describe("SymbolResolver", () => {
         }),
         makeSymbol({
           name: "GPIO7",
-          fullName: "Teensy4_GPIO7",
+          fullName: "Teensy4__GPIO7",
           kind: "register",
           parent: "Teensy4",
           line: 2,
         }),
         makeSymbol({
           name: "DataRegister",
-          fullName: "Teensy4_GPIO7_DataRegister",
+          fullName: "Teensy4__GPIO7__DataRegister",
           kind: "register",
-          parent: "Teensy4_GPIO7",
+          parent: "Teensy4__GPIO7",
           line: 3,
         }),
       ];
@@ -553,7 +553,7 @@ describe("SymbolResolver", () => {
         Uri.file("/test/file.cnx"),
       );
 
-      expect(result).toBe("Teensy4_GPIO7_DataRegister");
+      expect(result).toBe("Teensy4__GPIO7__DataRegister");
     });
 
     it("returns null for empty chain", () => {
@@ -610,7 +610,7 @@ describe("SymbolResolver", () => {
       );
 
       // When member isn't found, concatParentName is used: "Teensy4" + "UnknownReg"
-      expect(result).toBe("Teensy4_UnknownReg");
+      expect(result).toBe("Teensy4__UnknownReg");
     });
 
     it("resolves typed variable chain: ['current'] → type name for struct member lookup", () => {

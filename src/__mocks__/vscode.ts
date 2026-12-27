@@ -267,12 +267,20 @@ export class CompletionList {
   }
 }
 
+export class DiagnosticRelatedInformation {
+  constructor(
+    public readonly location: Location,
+    public readonly message: string,
+  ) {}
+}
+
 export class Diagnostic {
   range: Range;
   message: string;
   severity: DiagnosticSeverity;
   source?: string;
-  code?: string | number;
+  code?: string | number | { value: string | number; target: Uri };
+  relatedInformation?: DiagnosticRelatedInformation[];
 
   constructor(
     range: Range,
@@ -423,7 +431,7 @@ export function createMockTextDocument(options: {
   return {
     uri: options.uri ?? Uri.file("/test/file.cnx"),
     fileName: options.fileName ?? "/test/file.cnx",
-    languageId: options.languageId ?? "cnext",
+    languageId: options.languageId ?? "cnx",
     version: 1,
     isDirty: false,
     isUntitled: false,

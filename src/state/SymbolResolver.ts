@@ -203,8 +203,20 @@ export default class SymbolResolver {
 
     for (let i = startIndex; i < chain.length; i++) {
       const memberName = chain[i];
+      // The chain's first name, when it is not `this` or `global`, is a bare
+      // name: a member of the current scope, else a global (ADR-057).
+      const isBareName = i === 0;
+      if (isBareName) {
+        currentParent = "";
+      }
       const parentConstraint = currentParent === "" ? null : currentParent;
-      const symbol = findSymbolByName(allSymbols, memberName, parentConstraint);
+      const symbol = isBareName
+        ? findSymbolWithFallback(
+            allSymbols,
+            memberName,
+            currentScope ?? undefined,
+          )
+        : findSymbolByName(allSymbols, memberName, parentConstraint);
 
       if (!symbol) {
         currentParent = concatParentName(currentParent, memberName);

@@ -1,0 +1,18 @@
+#pragma target host
+
+scope Motor {
+  enum State { IDLE, RUN }
+
+  register Timer {
+    0x00 rw u32 COUNT,
+    0x04 ro u32 STATUS,
+  }
+
+  Timer TIM2(0x40000000);
+
+  private mut State current <- State.IDLE;
+
+  public void start() {
+    current <- State.RUN;
+  }
+}

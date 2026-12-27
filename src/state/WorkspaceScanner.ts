@@ -10,7 +10,7 @@ import * as path from "node:path";
 import SymbolCache from "./SymbolCache";
 import { IWorkspaceConfig, ISymbolInfo } from "./types";
 import IncludeResolver from "./IncludeResolver";
-import CNextServerClient from "../server/CNextServerClient";
+import CnxServerClient from "../server/CnxServerClient";
 
 /**
  * Scans workspace folders, indexes .cnx and header files,
@@ -30,7 +30,7 @@ export default class WorkspaceScanner {
   private readonly pendingChanges: Set<string> = new Set();
 
   /** Server client for parsing (set via setServerClient) */
-  private serverClient: CNextServerClient | null = null;
+  private serverClient: CnxServerClient | null = null;
 
   /** Optional callback for status updates (replaces direct status bar access) */
   onStatusUpdate?: (text: string) => void;
@@ -45,7 +45,7 @@ export default class WorkspaceScanner {
   /**
    * Set the server client for parsing
    */
-  setServerClient(client: CNextServerClient): void {
+  setServerClient(client: CnxServerClient): void {
     this.serverClient = client;
   }
 

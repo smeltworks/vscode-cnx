@@ -1,6 +1,6 @@
 import * as vscode from "vscode";
 import * as crypto from "node:crypto";
-import CNextExtensionContext from "../ExtensionContext";
+import CnxExtensionContext from "../ExtensionContext";
 
 // ============================================================================
 // Syntax Highlighting Utilities (exported for testability)
@@ -91,7 +91,7 @@ export function highlightPreprocessor(html: string): string {
 }
 
 /**
- * Manages C-Next preview panels with live updates
+ * Manages cnx preview panels with live updates
  */
 export default class PreviewProvider implements vscode.Disposable {
   private static instance: PreviewProvider | null = null;
@@ -110,7 +110,7 @@ export default class PreviewProvider implements vscode.Disposable {
 
   private readonly statusBarItem: vscode.StatusBarItem;
 
-  private extensionContext: CNextExtensionContext | null = null;
+  private extensionContext: CnxExtensionContext | null = null;
 
   private constructor() {
     // Create status bar item
@@ -133,7 +133,7 @@ export default class PreviewProvider implements vscode.Disposable {
   /**
    * Set the extension context for server communication
    */
-  public setExtensionContext(context: CNextExtensionContext): void {
+  public setExtensionContext(context: CnxExtensionContext): void {
     this.extensionContext = context;
   }
 
@@ -149,8 +149,8 @@ export default class PreviewProvider implements vscode.Disposable {
     } else {
       // Create new panel
       this.panel = vscode.window.createWebviewPanel(
-        "cnextPreview",
-        "C-Next Preview",
+        "cnxPreview",
+        "cnx Preview",
         column,
         {
           enableScripts: true,
@@ -206,7 +206,7 @@ export default class PreviewProvider implements vscode.Disposable {
     }
 
     // Get debounce delay from settings
-    const config = vscode.workspace.getConfiguration("cnext");
+    const config = vscode.workspace.getConfiguration("cnx");
     const delay = config.get<number>("preview.updateDelay", 300);
 
     // Clear existing timeout
@@ -228,7 +228,7 @@ export default class PreviewProvider implements vscode.Disposable {
       return;
     }
 
-    if (editor?.document.languageId === "cnext") {
+    if (editor?.document.languageId === "cnx") {
       this.currentDocument = editor.document;
       this.updateTitle();
       this.updatePreview();
@@ -298,7 +298,7 @@ export default class PreviewProvider implements vscode.Disposable {
           this.lastError,
         );
       }
-      console.error("C-Next preview update failed:", error);
+      console.error("cnx preview update failed:", error);
     }
   }
 
@@ -318,8 +318,8 @@ export default class PreviewProvider implements vscode.Disposable {
    * Update status bar to show success state
    */
   private showStatusBarSuccess(): void {
-    this.statusBarItem.text = "$(check) C-Next";
-    this.statusBarItem.tooltip = "C-Next: No errors";
+    this.statusBarItem.text = "$(check) cnx";
+    this.statusBarItem.tooltip = "cnx: No errors";
     this.statusBarItem.backgroundColor = undefined;
   }
 
@@ -327,8 +327,8 @@ export default class PreviewProvider implements vscode.Disposable {
    * Update status bar to show error state
    */
   private showStatusBarError(errorCount: number): void {
-    this.statusBarItem.text = `$(error) C-Next: ${errorCount} error${errorCount === 1 ? "" : "s"}`;
-    this.statusBarItem.tooltip = "C-Next: Click to view errors";
+    this.statusBarItem.text = `$(error) cnx: ${errorCount} error${errorCount === 1 ? "" : "s"}`;
+    this.statusBarItem.tooltip = "cnx: Click to view errors";
     this.statusBarItem.backgroundColor = new vscode.ThemeColor(
       "statusBarItem.errorBackground",
     );
@@ -418,7 +418,7 @@ export default class PreviewProvider implements vscode.Disposable {
    */
   private getHtml(code: string, error: string | null): string {
     const nonce = this.getNonce();
-    const config = vscode.workspace.getConfiguration("cnext");
+    const config = vscode.workspace.getConfiguration("cnx");
     const showLineNumbers = config.get<boolean>(
       "preview.showLineNumbers",
       true,
@@ -458,7 +458,7 @@ export default class PreviewProvider implements vscode.Disposable {
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-${nonce}'; script-src 'nonce-${nonce}';">
-    <title>C-Next Preview</title>
+    <title>cnx Preview</title>
     <style nonce="${nonce}">
         * {
             box-sizing: border-box;
