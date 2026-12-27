@@ -4,6 +4,8 @@ import CnxHoverProvider from "../HoverProvider";
 import SymbolResolver from "../../state/SymbolResolver";
 import type CnxExtensionContext from "../../ExtensionContext";
 
+const editor = vscode as unknown as typeof import("../../__mocks__/vscode");
+
 /**
  * Create a mock extension context with a parseSymbols stub
  */
@@ -142,6 +144,47 @@ describe("CnxHoverProvider", () => {
       expect(text).not.toContain("Motor__start");
     });
 
+    it("shows a scope function with a dot when the server sends no id", async () => {
+      const source = ["scope Motor {", "  public void start() { }", "}"].join(
+        "\n",
+      );
+      const symbols = [
+        { name: "Motor", fullName: "Motor", kind: "namespace" },
+        {
+          name: "start",
+          fullName: "Motor__start",
+          kind: "function",
+          type: "void",
+          parent: "Motor",
+          signature: "void Motor__start()",
+          line: 2,
+        },
+      ];
+      const provider = new CnxHoverProvider(
+        new SymbolResolver(null),
+        undefined,
+        createMockExtensionContext(() => ({
+          success: true,
+          errors: [],
+          symbols,
+        })),
+      );
+
+      const hover = await provider.provideHover(
+        editor.createMockTextDocument({
+          content: source,
+          uri: editor.Uri.file("/test/motor.cnx"),
+          fileName: "/test/motor.cnx",
+        }) as never,
+        new vscode.Position(1, 15),
+        editor.createMockCancellationToken() as never,
+      );
+
+      const text = (hover!.contents as unknown as vscode.MarkdownString).value;
+      expect(text).toContain("void Motor.start()");
+      expect(text).not.toContain("Motor__start");
+    });
+
     it("does not resolve this.field when outside any scope", async () => {
       // Source: this.something at global level (no enclosing scope)
       const source = "this.something;";
@@ -236,6 +279,55 @@ describe("CnxHoverProvider", () => {
       const md = hover!.contents as vscode.MarkdownString;
       expect(md.value).toContain("counter");
       expect(md.value).toContain("u32");
+    });
+  });
+
+  describe("register member hover", () => {
+    it("shows the member's type, access and register", async () => {
+      const source = ["register GPIO7 {", "    0x04 w1c u32 STATUS,", "}"].join(
+        "\n",
+      );
+      // As cnx 0.5.0's parseSymbols sends them, with the type that cnx
+      // issue 2485 is to add
+      const symbols = [
+        { name: "GPIO7", fullName: "GPIO7", id: "GPIO7", kind: "register" },
+        {
+          name: "STATUS",
+          fullName: "GPIO7.STATUS",
+          id: "GPIO7.STATUS",
+          parentId: "GPIO7",
+          parent: "GPIO7",
+          kind: "registerMember",
+          type: "u32",
+          accessModifier: "w1c",
+          line: 2,
+        },
+      ];
+      const provider = new CnxHoverProvider(
+        new SymbolResolver(null),
+        undefined,
+        createMockExtensionContext(() => ({
+          success: true,
+          errors: [],
+          symbols,
+        })),
+      );
+
+      const hover = await provider.provideHover(
+        editor.createMockTextDocument({
+          content: source,
+          uri: editor.Uri.file("/test/gpio.cnx"),
+          fileName: "/test/gpio.cnx",
+        }) as never,
+        new vscode.Position(1, 18),
+        editor.createMockCancellationToken() as never,
+      );
+
+      const text = (hover!.contents as unknown as vscode.MarkdownString).value;
+      expect(text).toContain("**register member** `GPIO7.STATUS`");
+      expect(text).toContain("u32 w1c");
+      expect(text).toContain("*Access:* write-1-to-clear");
+      expect(text).toContain("*Register:* GPIO7");
     });
   });
 

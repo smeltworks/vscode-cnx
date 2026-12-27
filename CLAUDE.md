@@ -133,6 +133,8 @@ The language changes faster than this extension. When cnx adds, removes or rejec
 
 Tests sit beside the code in `__tests__/` folders; shared helpers and fixtures are in `src/__tests__/`. Files named `*.integration.test.ts` use the real server.
 
+`src/__tests__/extension.test.ts` runs `activate()` against the vscode mock with a stand-in transpiler. A new test takes the mock's own helpers through `const editor = vscode as unknown as typeof import("../__mocks__/vscode")`, which adds no typecheck errors (issue #21).
+
 ```bash
 npm test                # All Vitest tests
 npx vitest run src/state/__tests__/utils.test.ts  # Single file

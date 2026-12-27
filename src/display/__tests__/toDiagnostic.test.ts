@@ -77,6 +77,25 @@ describe("toDiagnostic", () => {
     expect(related.location.uri).toBe(uri);
   });
 
+  it("points into the included file that holds the declaration", () => {
+    const [related] = toDiagnostic(
+      {
+        ...READ_ONLY_WRITE,
+        declaredAt: { sourcePath: "/work/pins.cnx", line: 7, column: 0 },
+      },
+      document,
+    ).relatedInformation!;
+
+    expect(related.location.uri).toMatchObject({
+      scheme: "file",
+      path: "/work/pins.cnx",
+    });
+    expect((related.location.range as vscode.Range).start).toMatchObject({
+      line: 6,
+      character: 0,
+    });
+  });
+
   it("marks the word at the error's position", () => {
     const { range } = toDiagnostic(READ_ONLY_WRITE, document);
 
@@ -113,6 +132,23 @@ describe("toDiagnostic", () => {
     expect(diagnostic.code).toBe("parse-error");
     expect(diagnostic.message).toBe("mismatched input '<-' expecting ';'");
     expect(diagnostic.relatedInformation).toBeUndefined();
+  });
+
+  it("calls a failure to generate C a code generation error", () => {
+    const diagnostic = toDiagnostic(
+      {
+        line: 1,
+        column: 0,
+        message: "Code generation failed: no target for this file",
+        severity: "error",
+      },
+      document,
+    );
+
+    expect(diagnostic.code).toBe("codegen-error");
+    expect(diagnostic.message).toBe(
+      "Code generation failed: no target for this file",
+    );
   });
 
   it("reports a warning as a warning", () => {

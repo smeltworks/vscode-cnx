@@ -19,6 +19,8 @@ vi.mock("../resolveServerBinary", async (importOriginal) => ({
 /**
  * A request's `source` tells the stand-in what to do with it. When the file
  * named by STAND_IN_ONE_LIFE exists at startup, the stand-in dies at once.
+ * It writes its process id to the file STAND_IN_PROCESS_ID_FILE names, and
+ * with STAND_IN_IGNORES_SHUTDOWN set it neither answers a shutdown nor exits.
  */
 const STAND_IN_SERVER = `#!/usr/bin/env node
 const fs = require("node:fs");
@@ -26,6 +28,8 @@ const readline = require("node:readline");
 
 const requestLog = process.env.STAND_IN_REQUEST_LOG;
 const oneLife = process.env.STAND_IN_ONE_LIFE;
+const processIdFile = process.env.STAND_IN_PROCESS_ID_FILE;
+if (processIdFile) fs.writeFileSync(processIdFile, String(process.pid));
 if (oneLife) {
   if (fs.existsSync(oneLife)) process.exit(1);
   fs.writeFileSync(oneLife, "used");
@@ -42,6 +46,7 @@ readline.createInterface({ input: process.stdin }).on("line", (line) => {
   }
   if (method === "getVersion") return reply(id, { result: { version: "9.9.9" } });
   if (method === "shutdown") {
+    if (process.env.STAND_IN_IGNORES_SHUTDOWN) return undefined;
     reply(id, { result: { success: true } });
     return process.exit(0);
   }
@@ -88,6 +93,8 @@ describe("CnxServerClient lifecycle", () => {
     await client.stop();
     delete process.env.STAND_IN_ONE_LIFE;
     delete process.env.STAND_IN_REQUEST_LOG;
+    delete process.env.STAND_IN_PROCESS_ID_FILE;
+    delete process.env.STAND_IN_IGNORES_SHUTDOWN;
     vi.restoreAllMocks();
     fs.rmSync(folder, { recursive: true, force: true });
   });
@@ -176,6 +183,46 @@ describe("CnxServerClient lifecycle", () => {
     await expect(client.parseCHeader("int x;")).rejects.toThrow(
       "Server not running",
     );
+  });
+
+  it("kills a server that ignores the request to shut down", async () => {
+    const processIdFile = path.join(folder, "process-id");
+    process.env.STAND_IN_PROCESS_ID_FILE = processIdFile;
+    process.env.STAND_IN_IGNORES_SHUTDOWN = "yes";
+    vi.spyOn(vscode.workspace, "getConfiguration").mockReturnValue({
+      ...vscode.workspace.getConfiguration(),
+      get: <T>(key: string, fallback?: T) =>
+        key === "serverTimeout" ? (50 as T) : fallback,
+    });
+    await client.start();
+    const processId = Number(fs.readFileSync(processIdFile, "utf-8"));
+    const isAlive = (): boolean => {
+      try {
+        return process.kill(processId, 0);
+      } catch {
+        return false;
+      }
+    };
+    expect(isAlive()).toBe(true);
+
+    await client.stop();
+
+    expect(client.isRunning()).toBe(false);
+    await vi.waitFor(() => expect(isAlive()).toBe(false));
+  });
+
+  it("says why when the server cannot be spawned, and starts once it can", async () => {
+    const working = standIn.path;
+    // No file name holds a null byte, so spawn throws instead of failing later
+    standIn.path = "cnx\0";
+
+    expect(await client.start()).toBe(false);
+    expect(logOf()).toContain("Failed to start server:");
+    expect(client.isRunning()).toBe(false);
+
+    standIn.path = working;
+    expect(await client.start()).toBe(true);
+    expect(client.isRunning()).toBe(true);
   });
 
   it("kills a server that never answers, without asking it to shut down", async () => {
