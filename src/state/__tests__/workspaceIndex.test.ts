@@ -387,5 +387,78 @@ describe("WorkspaceIndex", () => {
       expect(result?.name).toBe("Motor");
       expect(result?.sourceFile).toBe("/project/other.cnx");
     });
+
+    it("ignores symbols in files the document does not include", () => {
+      const internals = getInternals(index);
+      const mainUri = vscode.Uri.file("/project/main.cnx");
+      const unrelatedUri = vscode.Uri.file("/project/unrelated.cnx");
+
+      internals.cache.set(
+        unrelatedUri,
+        [
+          makeSymbol({
+            name: "Motor",
+            kind: "scope",
+            sourceFile: "/project/unrelated.cnx",
+          }),
+        ],
+        Date.now(),
+        false,
+      );
+
+      expect(index.findDefinition("Motor", mainUri)).toBeUndefined();
+    });
+
+    it("finds a symbol in an included header but not in another header", () => {
+      const internals = getInternals(index);
+      const mainUri = vscode.Uri.file("/project/main.cnx");
+      const includedHeader = vscode.Uri.file("/project/included.h");
+      const otherHeader = vscode.Uri.file("/project/other.h");
+
+      internals.headerCache.set(
+        includedHeader,
+        [
+          makeSymbol({
+            name: "BoardType",
+            kind: "struct",
+            sourceFile: "/project/included.h",
+          }),
+        ],
+        Date.now(),
+        false,
+      );
+      internals.headerCache.set(
+        otherHeader,
+        [
+          makeSymbol({
+            name: "OtherType",
+            kind: "struct",
+            sourceFile: "/project/other.h",
+          }),
+        ],
+        Date.now(),
+        false,
+      );
+      internals.includeDependencies.set(mainUri.fsPath, [
+        "/project/included.h",
+      ]);
+
+      expect(index.findDefinition("BoardType", mainUri)?.sourceFile).toBe(
+        "/project/included.h",
+      );
+      expect(index.findDefinition("OtherType", mainUri)).toBeUndefined();
+    });
+
+    it("needs a source file because a definition depends on its includes", () => {
+      const internals = getInternals(index);
+      internals.cache.set(
+        vscode.Uri.file("/project/other.cnx"),
+        [makeSymbol({ name: "Motor", kind: "scope" })],
+        Date.now(),
+        false,
+      );
+
+      expect(index.findDefinition("Motor")).toBeUndefined();
+    });
   });
 });

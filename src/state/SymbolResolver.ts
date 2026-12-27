@@ -10,8 +10,9 @@
 import * as vscode from "vscode";
 import { ISymbolInfo } from "./types";
 import {
+  blankComments,
+  extractTrailingWord,
   findSymbolByName,
-  findSymbolWithFallback,
   parseMemberAccessChain,
   resolveChainStart,
   resolveNextParent,
@@ -81,10 +82,11 @@ export default class SymbolResolver {
    * Resolve the symbol at a cursor position, handling:
    *  - the whole dot-chain before the word, walked as completion walks it
    *  - `this` → current scope, `global` → top-level
-   *  - local-first, then workspace fallback
+   *  - the document's own symbols, then those of the files it includes
    *
-   * Hover and go to definition still take the first match in the whole
-   * workspace index, which depends on the order of indexing: issue #38.
+   * No step searches the whole workspace: a name cnx cannot reach has no
+   * definition, whatever else the workspace holds or in whatever order its
+   * files were indexed (issue #38).
    */
   resolveAtPosition(
     lineText: string,
@@ -101,9 +103,12 @@ export default class SymbolResolver {
     if (chain.length === 0 || isTopLevel) {
       return this.resolveWithoutParent(
         word,
+        wordRange,
         localSymbols,
         documentUri,
         documentSource,
+        cursorLine,
+        isTopLevel,
       );
     }
 
@@ -111,7 +116,8 @@ export default class SymbolResolver {
       chain,
       documentSource,
       cursorLine,
-      this.workspaceSymbols(localSymbols, documentUri, documentSource),
+      this.visibleSymbols(localSymbols, documentUri, documentSource),
+      wordRange.startCharacter,
     );
     if (!parentId) {
       return undefined;
@@ -142,7 +148,7 @@ export default class SymbolResolver {
   }
 
   /**
-   * Resolve a symbol with a parent constraint: local → workspace → findDefinition.
+   * Resolve a symbol with a parent constraint: the document, then its includes.
    */
   private resolveWithParent(
     word: string,
@@ -154,49 +160,148 @@ export default class SymbolResolver {
     const local = findSymbolByName(localSymbols, word, parentName);
     if (local) return { ...local, source: "local" };
 
-    if (this.workspaceIndex) {
-      const wsSymbol = findSymbolByName(
-        this.workspaceIndex.getAllSymbols(),
-        word,
-        parentName,
-      );
-      if (wsSymbol) return { ...wsSymbol, source: "workspace" };
+    if (!this.workspaceIndex) return undefined;
 
-      const def = this.workspaceIndex.findDefinition(
-        word,
-        documentUri,
-        parentName,
-        source,
-      );
-      if (def) return { ...def, source: "workspace" };
-    }
-
-    return undefined;
+    const included = findSymbolByName(
+      this.workspaceIndex.getIncludedSymbols(documentUri, source),
+      word,
+      parentName,
+    );
+    return included ? { ...included, source: "workspace" } : undefined;
   }
 
   /**
-   * Resolve a symbol without parent constraint: local → workspace.
+   * Resolve a bare name (no parent chain): a struct initializer's field, the
+   * current scope or register member, else a top-level symbol, from the
+   * document and then its includes. `global.name` accepts only a top-level
+   * symbol.
    */
   private resolveWithoutParent(
     word: string,
+    wordRange: IWordRange,
     localSymbols: ISymbolInfo[],
     documentUri: vscode.Uri,
-    source?: string,
+    source: string,
+    cursorLine: number,
+    topLevelOnly: boolean,
   ): IResolvedSymbol | undefined {
-    const local = findSymbolWithFallback(localSymbols, word);
+    const includedSymbols = this.workspaceIndex
+      ? this.workspaceIndex.getIncludedSymbols(documentUri, source)
+      : [];
+    const visibleSymbols = [...localSymbols, ...includedSymbols];
+
+    const ordinaryParents = topLevelOnly
+      ? []
+      : SymbolResolver.bareParents(
+          source,
+          cursorLine,
+          wordRange.startCharacter,
+        );
+    const initializerParent = topLevelOnly
+      ? undefined
+      : SymbolResolver.initializerParent(
+          source,
+          cursorLine,
+          word,
+          wordRange,
+          visibleSymbols,
+          ordinaryParents,
+        );
+    const parents = initializerParent ? [initializerParent] : ordinaryParents;
+    const find = (symbols: ISymbolInfo[]): ISymbolInfo | undefined => {
+      for (const parent of parents) {
+        const member = findSymbolByName(symbols, word, parent);
+        if (member) return member;
+      }
+      if (initializerParent) return undefined;
+      return findSymbolByName(symbols, word, null);
+    };
+
+    const local = find(localSymbols);
     if (local) return { ...local, source: "local" };
 
-    if (this.workspaceIndex) {
-      const def = this.workspaceIndex.findDefinition(
-        word,
-        documentUri,
-        undefined,
-        source,
-      );
-      if (def) return { ...def, source: "workspace" };
+    const included = find(includedSymbols);
+    return included ? { ...included, source: "workspace" } : undefined;
+  }
+
+  /**
+   * Parent ids a bare name can belong to at the cursor: a register and its
+   * scope, the current scope, or a top-level register.
+   */
+  private static bareParents(
+    source: string,
+    cursorLine: number,
+    cursorCharacter?: number,
+  ): string[] {
+    const scope = ScopeTracker.getCurrentScope(
+      source,
+      cursorLine,
+      cursorCharacter,
+    );
+    const register = ScopeTracker.getCurrentRegister(
+      source,
+      cursorLine,
+      cursorCharacter,
+    );
+    const parents: string[] = [];
+    if (scope && register) parents.push(`${scope}.${register}`);
+    if (register) parents.push(register);
+    if (scope) parents.push(scope);
+    return [...new Set(parents)];
+  }
+
+  /**
+   * The id of the struct whose field initializer label the cursor is on,
+   * such as `speed` in `Motor.Config settings <- {speed: 10};`.
+   */
+  private static initializerParent(
+    source: string,
+    cursorLine: number,
+    word: string,
+    wordRange: IWordRange,
+    visibleSymbols: ISymbolInfo[],
+    parents: string[],
+  ): string | undefined {
+    const lines = blankComments(source).split("\n");
+    const lineText = lines[cursorLine] ?? "";
+    const before = lineText.substring(0, wordRange.startCharacter);
+    const arrow = before.lastIndexOf("<-");
+    if (arrow < 0) return undefined;
+
+    const brace = before.lastIndexOf("{");
+    if (brace < arrow || before.indexOf("}", brace) !== -1) return undefined;
+
+    // Only the label token, not a value expression: `label: value`
+    const afterWord = lineText
+      .substring(wordRange.startCharacter + word.length)
+      .trimStart();
+    if (!afterWord.startsWith(":")) return undefined;
+    const delimiter = Math.max(
+      before.lastIndexOf("{"),
+      before.lastIndexOf(","),
+    );
+    if (delimiter < 0 || before.substring(delimiter + 1).trim() !== "") {
+      return undefined;
     }
 
-    return undefined;
+    const variableName = extractTrailingWord(
+      before.substring(0, arrow).trimEnd(),
+    );
+    if (!variableName) return undefined;
+
+    let variable: ISymbolInfo | undefined;
+    for (const parent of parents) {
+      variable = findSymbolByName(visibleSymbols, variableName, parent);
+      if (variable) break;
+    }
+    variable ??= findSymbolByName(visibleSymbols, variableName, null);
+    if (!variable?.type) return undefined;
+
+    const typeSymbol = visibleSymbols.find(
+      (symbol) =>
+        symbol.fullName === variable.type || symbol.id === variable.type,
+    );
+    return typeSymbol?.id;
   }
 
   // --------------------------------------------------------------------------
@@ -218,12 +323,14 @@ export default class SymbolResolver {
     localSymbols: ISymbolInfo[],
     documentUri: vscode.Uri,
     includeSource?: string,
+    cursorCharacter?: number,
   ): string | null {
     return SymbolResolver.walkChain(
       chain,
       documentSource,
       cursorLine,
       this.visibleSymbols(localSymbols, documentUri, includeSource),
+      cursorCharacter,
     );
   }
 
@@ -235,12 +342,14 @@ export default class SymbolResolver {
     documentSource: string,
     cursorLine: number,
     allSymbols: ISymbolInfo[],
+    cursorCharacter?: number,
   ): string | null {
     if (chain.length === 0) return null;
 
     const currentScope = ScopeTracker.getCurrentScope(
       documentSource,
       cursorLine,
+      cursorCharacter,
     );
 
     const startResult = resolveChainStart(chain[0], currentScope);
@@ -339,25 +448,6 @@ export default class SymbolResolver {
 
     return [
       ...localSymbols,
-      ...this.workspaceIndex.getIncludedSymbols(documentUri, source),
-    ];
-  }
-
-  /**
-   * The document's own symbols, then every symbol of the workspace and of
-   * the document's includes. The document's symbols come first, so they win
-   * a name lookup.
-   */
-  private workspaceSymbols(
-    localSymbols: ISymbolInfo[],
-    documentUri: vscode.Uri,
-    source?: string,
-  ): ISymbolInfo[] {
-    if (!this.workspaceIndex) return localSymbols;
-
-    return [
-      ...localSymbols,
-      ...this.workspaceIndex.getAllSymbols(),
       ...this.workspaceIndex.getIncludedSymbols(documentUri, source),
     ];
   }

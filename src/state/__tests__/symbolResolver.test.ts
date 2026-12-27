@@ -406,17 +406,17 @@ describe("SymbolResolver", () => {
   });
 
   describe("resolveAtPosition — cross-file", () => {
-    it("falls back to workspace for unknown symbol", () => {
-      const workspaceSymbol = makeSymbol({
-        name: "RemoteScope",
-        fullName: "RemoteScope",
-        kind: "namespace",
-        line: 1,
-        sourceFile: "/other/file.cnx",
-      });
+    const remoteScope = makeSymbol({
+      name: "RemoteScope",
+      fullName: "RemoteScope",
+      kind: "namespace",
+      line: 1,
+      sourceFile: "/other/file.cnx",
+    });
 
+    it("resolves a symbol from a file the document includes", () => {
       const mockWI = makeMockWorkspaceIndex({
-        findDefinition: vi.fn().mockReturnValue(workspaceSymbol),
+        getIncludedSymbols: vi.fn().mockReturnValue([remoteScope]),
       });
       const resolver = new SymbolResolver(mockWI);
 
@@ -433,12 +433,28 @@ describe("SymbolResolver", () => {
       expect(result).toBeDefined();
       expect(result!.name).toBe("RemoteScope");
       expect(result!.source).toBe("workspace");
-      expect(mockWI.findDefinition).toHaveBeenCalledWith(
+      expect(result!.sourceFile).toBe("/other/file.cnx");
+    });
+
+    it("ignores a symbol that is only in an unrelated workspace file", () => {
+      const mockWI = makeMockWorkspaceIndex({
+        getAllSymbols: vi.fn().mockReturnValue([remoteScope]),
+        findDefinition: vi.fn().mockReturnValue(remoteScope),
+        getIncludedSymbols: vi.fn().mockReturnValue([]),
+      });
+      const resolver = new SymbolResolver(mockWI);
+
+      const result = resolver.resolveAtPosition(
+        "  RemoteScope.init();",
         "RemoteScope",
-        expect.anything(),
-        undefined,
+        { startCharacter: 2 },
         "",
+        0,
+        [],
+        Uri.file("/test/file.cnx"),
       );
+
+      expect(result).toBeUndefined();
     });
 
     it("does not resolve to wrong scope when multiple scopes share method name", () => {
@@ -489,9 +505,7 @@ describe("SymbolResolver", () => {
       }
     });
 
-    it("fallback passes parent to findDefinition for correct scope resolution", () => {
-      // When getAllSymbols misses the symbol but findDefinition
-      // can find it via name + parent matching
+    it("resolves a member of an included scope by its parent", () => {
       const sensorInit = makeSymbol({
         name: "initialize",
         fullName: "SensorProcessor_initialize",
@@ -502,16 +516,7 @@ describe("SymbolResolver", () => {
       });
 
       const mockWI = makeMockWorkspaceIndex({
-        // getAllSymbols returns nothing (simulates indexing gap)
-        getAllSymbols: vi.fn().mockReturnValue([]),
-        findDefinition: vi.fn(
-          (name: string, _fromFile?: unknown, parent?: string) => {
-            const all = [sensorInit];
-            return all.find(
-              (s) => s.name === name && (parent ? s.parent === parent : true),
-            );
-          },
-        ),
+        getIncludedSymbols: vi.fn().mockReturnValue([sensorInit]),
       });
       const resolver = new SymbolResolver(mockWI);
 
@@ -530,12 +535,6 @@ describe("SymbolResolver", () => {
       expect(result!.parent).toBe("SensorProcessor");
       expect(result!.sourceFile).toBe("/project/SensorProcessor.cnx");
       expect(result!.source).toBe("workspace");
-      expect(mockWI.findDefinition).toHaveBeenCalledWith(
-        "initialize",
-        expect.anything(),
-        "SensorProcessor",
-        "",
-      );
     });
 
     it("resolves cross-file member access with parent awareness", () => {
@@ -549,7 +548,8 @@ describe("SymbolResolver", () => {
       });
 
       const mockWI = makeMockWorkspaceIndex({
-        getAllSymbols: vi.fn().mockReturnValue([memberSymbol]),
+        getAllSymbols: vi.fn().mockReturnValue([]),
+        getIncludedSymbols: vi.fn().mockReturnValue([memberSymbol]),
       });
       const resolver = new SymbolResolver(mockWI);
 
@@ -568,6 +568,331 @@ describe("SymbolResolver", () => {
       expect(result!.name).toBe("init");
       expect(result!.parent).toBe("RemoteScope");
       expect(result!.source).toBe("workspace");
+    });
+
+    it("resolves a global after a one-line scope with a same-named member", () => {
+      const source = [
+        "scope Driver { u32 level <- 0; }",
+        "",
+        "u32 level <- 1;",
+        "",
+        "void run() {",
+        "  level;",
+        "}",
+      ].join("\n");
+      const localSymbols: ISymbolInfo[] = [
+        makeSymbol({
+          name: "Driver",
+          kind: "namespace",
+          line: 1,
+        }),
+        makeSymbol({
+          name: "level",
+          kind: "variable",
+          parent: "Driver",
+          type: "u32",
+          line: 1,
+        }),
+        makeSymbol({
+          name: "level",
+          kind: "variable",
+          type: "u32",
+          line: 3,
+        }),
+      ];
+      const result = new SymbolResolver(null).resolveAtPosition(
+        "  level;",
+        "level",
+        { startCharacter: 2 },
+        source,
+        5,
+        localSymbols,
+        Uri.file("/test/file.cnx"),
+      );
+
+      expect(result?.parentId).toBeUndefined();
+      expect(result?.line).toBe(3);
+    });
+
+    it("resolves a struct initializer label under the initialized type", () => {
+      const source = [
+        "scope Motor {",
+        "  public struct Config { u32 speed; }",
+        "}",
+        "struct Other { u32 speed; }",
+        "Motor.Config settings <- {speed: 10};",
+      ].join("\n");
+      const localSymbols: ISymbolInfo[] = [
+        makeSymbol({
+          name: "Motor",
+          kind: "namespace",
+          line: 1,
+        }),
+        makeSymbol({
+          name: "Config",
+          fullName: "Motor__Config",
+          kind: "struct",
+          parent: "Motor",
+          line: 2,
+        }),
+        makeSymbol({
+          name: "speed",
+          fullName: "Motor__Config.speed",
+          kind: "field",
+          parent: "Motor__Config",
+          parentId: "Motor.Config",
+          line: 2,
+        }),
+        makeSymbol({
+          name: "Other",
+          kind: "struct",
+          line: 4,
+        }),
+        makeSymbol({
+          name: "speed",
+          fullName: "Other.speed",
+          kind: "field",
+          parent: "Other",
+          parentId: "Other",
+          line: 4,
+        }),
+        makeSymbol({
+          name: "settings",
+          fullName: "settings",
+          kind: "variable",
+          type: "Motor__Config",
+          line: 5,
+        }),
+      ];
+      const result = new SymbolResolver(null).resolveAtPosition(
+        "Motor.Config settings <- {speed: 10};",
+        "speed",
+        { startCharacter: 26 },
+        source,
+        4,
+        localSymbols,
+        Uri.file("/test/file.cnx"),
+      );
+
+      expect(result?.parentId).toBe("Motor.Config");
+      expect(result?.line).toBe(2);
+    });
+
+    it("resolves an initializer value as an ordinary name, not a field label", () => {
+      const line = "Config settings <- {speed: defaultSpeed};";
+      const source = [
+        "struct Config { u32 speed; u32 defaultSpeed; }",
+        "u32 defaultSpeed <- 10;",
+        line,
+      ].join("\n");
+      const localSymbols: ISymbolInfo[] = [
+        makeSymbol({
+          name: "Config",
+          fullName: "Config",
+          id: "Config",
+          kind: "struct",
+          line: 1,
+        }),
+        makeSymbol({
+          name: "speed",
+          fullName: "Config.speed",
+          kind: "field",
+          parent: "Config",
+          parentId: "Config",
+          line: 1,
+        }),
+        makeSymbol({
+          name: "defaultSpeed",
+          fullName: "Config.defaultSpeed",
+          kind: "field",
+          parent: "Config",
+          parentId: "Config",
+          line: 1,
+        }),
+        makeSymbol({
+          name: "defaultSpeed",
+          fullName: "defaultSpeed",
+          id: "defaultSpeed",
+          kind: "variable",
+          type: "u32",
+          line: 2,
+        }),
+        makeSymbol({
+          name: "settings",
+          fullName: "settings",
+          id: "settings",
+          kind: "variable",
+          type: "Config",
+          line: 3,
+        }),
+      ];
+      const result = new SymbolResolver(null).resolveAtPosition(
+        line,
+        "defaultSpeed",
+        { startCharacter: line.indexOf("defaultSpeed") },
+        source,
+        2,
+        localSymbols,
+        Uri.file("/test/file.cnx"),
+      );
+
+      expect(result?.id).toBe("defaultSpeed");
+      expect(result?.parentId).toBeUndefined();
+      expect(result?.line).toBe(2);
+    });
+
+    it.each([
+      ["a comment before the label", "{ /* note */ speed: 10}"],
+      ["a comment before the colon", "{speed /* rpm */: 10}"],
+    ])("resolves an initializer label with %s", (_name, initializer) => {
+      const line = `Config settings <- ${initializer};`;
+      const source = ["struct Config { u32 speed; }", line].join("\n");
+      const localSymbols: ISymbolInfo[] = [
+        makeSymbol({
+          name: "Config",
+          fullName: "Config",
+          id: "Config",
+          kind: "struct",
+          line: 1,
+        }),
+        makeSymbol({
+          name: "speed",
+          fullName: "Config.speed",
+          kind: "field",
+          parent: "Config",
+          parentId: "Config",
+          line: 1,
+        }),
+        makeSymbol({
+          name: "speed",
+          fullName: "speed",
+          id: "speed",
+          kind: "variable",
+          type: "u32",
+          line: 9,
+        }),
+        makeSymbol({
+          name: "settings",
+          fullName: "settings",
+          id: "settings",
+          kind: "variable",
+          type: "Config",
+          line: 2,
+        }),
+      ];
+      const result = new SymbolResolver(null).resolveAtPosition(
+        line,
+        "speed",
+        { startCharacter: line.indexOf("speed") },
+        source,
+        1,
+        localSymbols,
+        Uri.file("/test/file.cnx"),
+      );
+
+      expect(result?.parentId).toBe("Config");
+      expect(result?.line).toBe(1);
+    });
+
+    it("resolves a bare register member inside a one-line register", () => {
+      const source = "register Timer { 0x00 rw u32 COUNT, }";
+      const localSymbols: ISymbolInfo[] = [
+        makeSymbol({
+          name: "Timer",
+          fullName: "Timer",
+          id: "Timer",
+          kind: "register",
+          line: 1,
+        }),
+        makeSymbol({
+          name: "COUNT",
+          fullName: "Timer.COUNT",
+          id: "Timer.COUNT",
+          kind: "registerMember",
+          parent: "Timer",
+          parentId: "Timer",
+          line: 1,
+        }),
+      ];
+      const result = new SymbolResolver(null).resolveAtPosition(
+        source,
+        "COUNT",
+        { startCharacter: source.indexOf("COUNT") },
+        source,
+        0,
+        localSymbols,
+        Uri.file("/test/file.cnx"),
+      );
+
+      expect(result?.parentId).toBe("Timer");
+    });
+
+    it("does not resolve an unknown initializer label to another symbol", () => {
+      const source = [
+        "struct Config { u32 speed; }",
+        "Config settings <- {unknown: 10};",
+      ].join("\n");
+      const localSymbols: ISymbolInfo[] = [
+        makeSymbol({ name: "Config", kind: "struct", line: 1 }),
+        makeSymbol({
+          name: "speed",
+          kind: "field",
+          parent: "Config",
+          line: 1,
+        }),
+        makeSymbol({
+          name: "unknown",
+          kind: "variable",
+          line: 9,
+        }),
+        makeSymbol({
+          name: "settings",
+          kind: "variable",
+          type: "Config",
+          line: 2,
+        }),
+      ];
+      const result = new SymbolResolver(null).resolveAtPosition(
+        "Config settings <- {unknown: 10};",
+        "unknown",
+        { startCharacter: 20 },
+        source,
+        1,
+        localSymbols,
+        Uri.file("/test/file.cnx"),
+      );
+
+      expect(result).toBeUndefined();
+    });
+
+    it("does not take another scope's member for a bare name in a function", () => {
+      const displayLevel = makeSymbol({
+        name: "level",
+        fullName: "Display__level",
+        kind: "variable",
+        parent: "Display",
+        type: "u32",
+        line: 2,
+      });
+      const source = [
+        "scope Display {",
+        "  public mut u32 level <- 0;",
+        "}",
+        "u32 doubled(u32 level) {",
+        "  return level * 2;",
+        "}",
+      ].join("\n");
+      const result = new SymbolResolver(null).resolveAtPosition(
+        "  return level * 2;",
+        "level",
+        { startCharacter: 9 },
+        source,
+        4,
+        [displayLevel],
+        Uri.file("/test/locals.cnx"),
+      );
+
+      expect(result).toBeUndefined();
     });
   });
 

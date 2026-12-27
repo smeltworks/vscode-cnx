@@ -40,6 +40,33 @@ describe("ScopeTracker.getCurrentScope", () => {
     // Line 14 (0-indexed) is "void globalFunc() {"
     expect(ScopeTracker.getCurrentScope(SAMPLE_SOURCE, 14)).toBeNull();
   });
+
+  it("returns null after a one-line scope closed on its declaration line", () => {
+    const source = ["scope Driver { u32 level <- 0; }", "u32 level <- 1;"].join(
+      "\n",
+    );
+    expect(ScopeTracker.getCurrentScope(source, 1)).toBeNull();
+  });
+
+  it("keeps a one-line scope open before its closing brace", () => {
+    const source = "scope Driver { u32 level <- 0; }";
+    expect(
+      ScopeTracker.getCurrentScope(source, 0, source.indexOf("level")),
+    ).toBe("Driver");
+    expect(ScopeTracker.getCurrentScope(source, 0, source.length)).toBeNull();
+  });
+});
+
+describe("ScopeTracker.getCurrentRegister", () => {
+  it("keeps a one-line register open before its closing brace", () => {
+    const source = "register Timer { 0x00 rw u32 COUNT, }";
+    expect(
+      ScopeTracker.getCurrentRegister(source, 0, source.indexOf("COUNT")),
+    ).toBe("Timer");
+    expect(
+      ScopeTracker.getCurrentRegister(source, 0, source.length),
+    ).toBeNull();
+  });
 });
 
 describe("ScopeTracker.getCurrentFunction", () => {

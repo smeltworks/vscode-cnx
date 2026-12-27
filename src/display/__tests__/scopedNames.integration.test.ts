@@ -114,6 +114,18 @@ describeIntegration("names inside a scope's types", () => {
       "public enum State { IDLE, RUN }",
     ],
     ["this.TIM2", "this.TIM2.COUNT", "TIM2", "Timer TIM2(0x40000000);"],
+    [
+      "COUNT inside a scoped register declaration",
+      "0x00 rw u32 COUNT",
+      "COUNT",
+      "0x00 rw u32 COUNT,",
+    ],
+    [
+      "a struct initializer label",
+      "settings <- {speed",
+      "speed",
+      "public struct Config { u32 speed; }",
+    ],
   ])(
     "goes from %s to its declaration",
     async (_name, lineText, name, declaration) => {
@@ -141,6 +153,18 @@ describeIntegration("names inside a scope's types", () => {
       "**register member** `Motor.TIM2.COUNT`",
     ],
     ["settings.speed", "settings.speed", "speed", "`Motor.Config.speed`"],
+    [
+      "COUNT inside a scoped register declaration",
+      "0x00 rw u32 COUNT",
+      "COUNT",
+      "**register member** `Motor.Timer.COUNT`",
+    ],
+    [
+      "a struct initializer label",
+      "settings <- {speed",
+      "speed",
+      "`Motor.Config.speed`",
+    ],
   ])("describes %s", async (_name, lineText, name, description) => {
     expect(await hoverText(lineText, name)).toContain(description);
   });

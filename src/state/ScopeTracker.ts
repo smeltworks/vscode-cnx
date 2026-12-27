@@ -53,6 +53,7 @@ export default class ScopeTracker {
     source: string,
     cursorLine: number,
     matcher: RegExp | ((line: string) => string | null),
+    cursorCharacter?: number,
   ): string | null {
     const lines = source.split("\n");
     let currentName: string | null = null;
@@ -64,7 +65,10 @@ export default class ScopeTracker {
       lineNum <= cursorLine && lineNum < lines.length;
       lineNum++
     ) {
-      const line = lines[lineNum];
+      let line = lines[lineNum];
+      if (lineNum === cursorLine && cursorCharacter !== undefined) {
+        line = line.substring(0, cursorCharacter);
+      }
       const trimmed = line.trim();
 
       // Skip comment lines
@@ -87,7 +91,15 @@ export default class ScopeTracker {
       if (matchedName) {
         currentName = matchedName;
         blockStartDepth = braceDepth;
-        braceDepth++;
+        const braceState = trackBraces(clean, braceDepth);
+        braceDepth = braceState.depth;
+        if (
+          braceState.closedToDepth !== null &&
+          braceState.closedToDepth <= blockStartDepth
+        ) {
+          currentName = null;
+          blockStartDepth = 0;
+        }
         continue;
       }
 
@@ -145,15 +157,42 @@ export default class ScopeTracker {
     return "other";
   }
 
-  static getCurrentScope(source: string, cursorLine: number): string | null {
-    return ScopeTracker.getContext(source, cursorLine, /\bscope\s+(\w+)\s*\{/);
+  static getCurrentScope(
+    source: string,
+    cursorLine: number,
+    cursorCharacter?: number,
+  ): string | null {
+    return ScopeTracker.getContext(
+      source,
+      cursorLine,
+      /\bscope\s+(\w+)\s*\{/,
+      cursorCharacter,
+    );
   }
 
-  static getCurrentFunction(source: string, cursorLine: number): string | null {
+  static getCurrentFunction(
+    source: string,
+    cursorLine: number,
+    cursorCharacter?: number,
+  ): string | null {
     return ScopeTracker.getContext(
       source,
       cursorLine,
       matchFunctionDeclaration,
+      cursorCharacter,
+    );
+  }
+
+  static getCurrentRegister(
+    source: string,
+    cursorLine: number,
+    cursorCharacter?: number,
+  ): string | null {
+    return ScopeTracker.getContext(
+      source,
+      cursorLine,
+      /\bregister\s+(\w+)\s*\{/,
+      cursorCharacter,
     );
   }
 }

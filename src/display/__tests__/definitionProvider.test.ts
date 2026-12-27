@@ -5,6 +5,8 @@ import SymbolResolver from "../../state/SymbolResolver";
 import type CnxExtensionContext from "../../ExtensionContext";
 import type { ISymbolInfo } from "../../state/types";
 
+const editor = vscode as unknown as typeof import("../../__mocks__/vscode");
+
 /**
  * Create a mock extension context with a parseSymbols stub
  */
@@ -26,11 +28,14 @@ function createMockExtensionContext(
 /**
  * Helper: build a simple SymbolResolver with a mock WorkspaceIndex
  */
-function createResolver(workspaceSymbols: ISymbolInfo[] = []): SymbolResolver {
+function createResolver(
+  includedSymbols: ISymbolInfo[] = [],
+  workspaceSymbols: ISymbolInfo[] = includedSymbols,
+): SymbolResolver {
   const mockWorkspaceIndex = {
     findDefinition: vi.fn(
       (name: string, _fromFile?: unknown, parent?: string) => {
-        return workspaceSymbols.find(
+        return includedSymbols.find(
           (s) =>
             (s.name === name || s.fullName === name) &&
             (parent ? s.parent === parent : true),
@@ -38,7 +43,7 @@ function createResolver(workspaceSymbols: ISymbolInfo[] = []): SymbolResolver {
       },
     ),
     getAllSymbols: vi.fn(() => workspaceSymbols),
-    getIncludedSymbols: vi.fn(() => []),
+    getIncludedSymbols: vi.fn(() => includedSymbols),
   };
 
   return new SymbolResolver(
@@ -256,7 +261,7 @@ describe("CnxDefinitionProvider", () => {
   });
 
   describe("server unavailable", () => {
-    it("still resolves via workspace when server returns no symbols", async () => {
+    it("still resolves from an included file when server returns no symbols", async () => {
       const source = "void main() {\n  setup();\n}";
 
       const workspaceSymbols: ISymbolInfo[] = [
@@ -294,6 +299,50 @@ describe("CnxDefinitionProvider", () => {
       expect(result).not.toBeNull();
       const location = result as vscode.Location;
       expect(location.uri.fsPath).toBe("/project/other.cnx");
+    });
+
+    it("returns null for a symbol only in a file the document does not include", async () => {
+      const source = "void main() {\n  setup();\n}";
+      const unrelatedSymbols: ISymbolInfo[] = [
+        {
+          name: "setup",
+          fullName: "setup",
+          kind: "function",
+          type: "void",
+          line: 5,
+          sourceFile: "/project/unrelated.cnx",
+        },
+      ];
+
+      const mockCtx = createMockExtensionContext(() => ({
+        success: true,
+        errors: [],
+        symbols: [
+          {
+            name: "main",
+            fullName: "main",
+            kind: "function",
+            type: "void",
+            line: 1,
+          },
+        ],
+      }));
+      const resolver = createResolver([], unrelatedSymbols);
+      const provider = new CnxDefinitionProvider(resolver, mockCtx);
+
+      const document = editor.createMockTextDocument({
+        content: source,
+        uri: vscode.Uri.file("/project/main.cnx"),
+        fileName: "/project/main.cnx",
+      });
+
+      const result = await provider.provideDefinition(
+        document,
+        new vscode.Position(1, 2),
+        editor.createMockCancellationToken(),
+      );
+
+      expect(result).toBeNull();
     });
   });
 });

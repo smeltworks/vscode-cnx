@@ -407,7 +407,11 @@ export default class CnxCompletionProvider
         : parseResult.symbols;
 
     // Determine current scope context for this/global resolution
-    const currentScope = ScopeTracker.getCurrentScope(source, position.line);
+    const currentScope = ScopeTracker.getCurrentScope(
+      source,
+      position.line,
+      position.character,
+    );
     this.debug(
       `cnx DEBUG: Current scope at cursor: ${currentScope ?? "global"}`,
     );
@@ -416,6 +420,7 @@ export default class CnxCompletionProvider
     const currentFunction = ScopeTracker.getCurrentFunction(
       source,
       position.line,
+      position.character,
     );
     this.debug(
       `cnx DEBUG: Current function at cursor: ${currentFunction ?? "none"}`,
@@ -456,6 +461,7 @@ export default class CnxCompletionProvider
         document.uri,
         source,
         position.line,
+        position.character,
       );
       this.debug(
         `cnx DEBUG: getMemberCompletions returned ${cnxMembers.length} items`,
@@ -561,6 +567,7 @@ export default class CnxCompletionProvider
     documentUri?: vscode.Uri,
     source?: string,
     line?: number,
+    character?: number,
   ): vscode.CompletionItem[] {
     // Merge symbols from included files for cross-file member access. The
     // document's own includes come from its live text when we have it.
@@ -605,6 +612,7 @@ export default class CnxCompletionProvider
       documentUri,
       source,
       line,
+      character,
     );
   }
 
@@ -669,6 +677,7 @@ export default class CnxCompletionProvider
     documentUri?: vscode.Uri,
     source?: string,
     line: number = 0,
+    character?: number,
   ): vscode.CompletionItem[] {
     // When source is not available but currentScope is known (e.g., direct test calls),
     // synthesize a minimal source that makes ScopeTracker resolve "this" correctly.
@@ -686,6 +695,7 @@ export default class CnxCompletionProvider
       symbols,
       documentUri ?? vscode.Uri.file(""),
       source,
+      source === undefined ? undefined : character,
     );
     if (!resolvedParent) {
       this.debug(`cnx DEBUG: Could not resolve chain [${chain.join(", ")}]`);
