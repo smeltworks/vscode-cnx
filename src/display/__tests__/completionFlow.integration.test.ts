@@ -238,6 +238,11 @@ describeIntegration("Completion Flow Integration", () => {
       ["this.current.", ["this", "current"], "Motor", ["IDLE", "RUN"]],
       ["Motor.TIM2.", ["Motor", "TIM2"], null, ["COUNT", "STATUS"]],
       ["this.TIM2.", ["this", "TIM2"], "Motor", ["COUNT", "STATUS"]],
+      ["State. in the scope", ["State"], "Motor", ["IDLE", "RUN"]],
+      ["current. in the scope", ["current"], "Motor", ["IDLE", "RUN"]],
+      ["TIM2. in the scope", ["TIM2"], "Motor", ["COUNT", "STATUS"]],
+      ["settings.", ["settings"], null, ["speed"]],
+      ["Motor.Config.", ["Motor", "Config"], null, ["speed"]],
     ])("%s shows its members", async (_label, chain, currentScope, members) => {
       expect(await scopedTypeMembers(chain, currentScope)).toEqual(members);
     });
@@ -337,11 +342,11 @@ describeIntegration("Completion Flow Integration", () => {
   });
 
   // ==========================================================================
-  // Transitive includes (documented limitation)
+  // Transitive includes
   // ==========================================================================
 
   describeIntegration("Transitive includes", () => {
-    it("Leaf. from top.cnx returns empty (transitive — not yet supported)", async () => {
+    it("Leaf. from top.cnx returns members (cnx accepts a transitive include)", async () => {
       index = createWorkspaceIndex(client);
       await initializeWithFixtureDir(index, "transitive-include");
       provider = new CnxCompletionProvider(new SymbolResolver(index), index);
@@ -363,8 +368,11 @@ describeIntegration("Completion Flow Integration", () => {
         topUri,
       );
 
-      // Transitive includes don't propagate — Leaf is not directly included by top
-      expect(items).toHaveLength(0);
+      // top.cnx includes middle.cnx, which includes leaf.cnx: cnx 0.5.0
+      // transpiles `Leaf.compute()` in top.cnx
+      const names = completionNames(items);
+      expect(names).toContain("compute");
+      expect(names).toContain("value");
     });
 
     it("Leaf. from middle.cnx returns members (direct include works)", async () => {

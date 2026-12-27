@@ -1,7 +1,9 @@
 #pragma target host
 
 scope Motor {
-  enum State { IDLE, RUN }
+  public enum State { IDLE, RUN }
+
+  public struct Config { u32 speed; }
 
   register Timer {
     0x00 rw u32 COUNT,
@@ -14,5 +16,13 @@ scope Motor {
 
   public void start() {
     current <- State.RUN;
+    this.TIM2.COUNT <- 0;
   }
+}
+
+Motor.Config settings <- {speed: 10};
+
+u32 speedOf(Motor.State state) {
+  u32 fast <- (state = Motor.State.RUN) ? settings.speed : 0;
+  return fast;
 }

@@ -17,7 +17,9 @@ describe("CnxServerClient without a cnx command", () => {
 
   it("tells the user how to install cnx", async () => {
     const warning = vi.spyOn(vscode.window, "showWarningMessage");
-    const client = new CnxServerClient(vscode.createMockOutputChannel());
+    const client = new CnxServerClient({
+      appendLine: () => {},
+    } as unknown as vscode.OutputChannel);
 
     const started = await client.start();
 

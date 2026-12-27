@@ -2,14 +2,16 @@ import { describe, expect, it } from "vitest";
 import * as vscode from "vscode";
 import toDiagnostic from "../toDiagnostic";
 
+const editor = vscode as unknown as typeof import("../../__mocks__/vscode");
+
 const SOURCE = ["void main() {", "    u32 n <- 0;", "    n <- 1;", "}"].join(
   "\n",
 );
-const document = vscode.createMockTextDocument({
+const document = editor.createMockTextDocument({
   content: SOURCE,
-  uri: vscode.Uri.file("/work/main.cnx"),
+  uri: editor.Uri.file("/work/main.cnx"),
   fileName: "/work/main.cnx",
-});
+}) as unknown as vscode.TextDocument;
 
 // As cnx 0.5.0's transpile reports a write to a read-only binding
 const READ_ONLY_WRITE = {

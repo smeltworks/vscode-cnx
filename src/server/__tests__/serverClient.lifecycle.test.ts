@@ -9,6 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as vscode from "vscode";
 import CnxServerClient from "../CnxServerClient";
 
+const editor = vscode as unknown as typeof import("../../__mocks__/vscode");
+
 const standIn = vi.hoisted(() => ({ path: "" }));
 
 vi.mock("../resolveServerBinary", async (importOriginal) => ({
@@ -84,9 +86,9 @@ describe("CnxServerClient lifecycle", () => {
 
     logged = [];
     client = new CnxServerClient({
-      ...vscode.createMockOutputChannel(),
+      ...editor.createMockOutputChannel(),
       appendLine: (line: string) => logged.push(line),
-    });
+    } as unknown as vscode.OutputChannel);
   });
 
   afterEach(async () => {
@@ -189,11 +191,6 @@ describe("CnxServerClient lifecycle", () => {
     const processIdFile = path.join(folder, "process-id");
     process.env.STAND_IN_PROCESS_ID_FILE = processIdFile;
     process.env.STAND_IN_IGNORES_SHUTDOWN = "yes";
-    vi.spyOn(vscode.workspace, "getConfiguration").mockReturnValue({
-      ...vscode.workspace.getConfiguration(),
-      get: <T>(key: string, fallback?: T) =>
-        key === "serverTimeout" ? (50 as T) : fallback,
-    });
     await client.start();
     const processId = Number(fs.readFileSync(processIdFile, "utf-8"));
     const isAlive = (): boolean => {
@@ -205,10 +202,30 @@ describe("CnxServerClient lifecycle", () => {
     };
     expect(isAlive()).toBe(true);
 
+    // The editor waits for this on shutdown: a request's own timeout, thirty
+    // seconds unless set, is far too long for it
+    const asked = Date.now();
     await client.stop();
 
+    expect(Date.now() - asked).toBeLessThan(2000);
     expect(client.isRunning()).toBe(false);
     await vi.waitFor(() => expect(isAlive()).toBe(false));
+  });
+
+  it("does not restart a crashed server once it has been stopped", async () => {
+    await client.start();
+    await expect(client.parseCHeader("crash")).rejects.toThrow(
+      "Server stopped",
+    );
+
+    await client.stop();
+    // Longer than the wait before a restart
+    await new Promise((resolve) => setTimeout(resolve, 1400));
+
+    expect(client.isRunning()).toBe(false);
+    expect(logged.filter((line) => line.startsWith("Starting"))).toHaveLength(
+      1,
+    );
   });
 
   it("says why when the server cannot be spawned, and starts once it can", async () => {

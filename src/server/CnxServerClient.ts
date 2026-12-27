@@ -7,6 +7,8 @@ import { spawn, ChildProcess } from "node:child_process";
 import { createInterface, Interface } from "node:readline";
 import * as fs from "node:fs";
 import * as vscode from "vscode";
+import { SERVER_RESTART_DELAY_MS } from "../constants/serverRestartDelayMs";
+import { SERVER_SHUTDOWN_TIMEOUT_MS } from "../constants/serverShutdownTimeoutMs";
 import resolveServerBinary, {
   SERVER_INSTALL_HINT,
 } from "./resolveServerBinary";
@@ -108,6 +110,9 @@ class CnxServerClient {
 
   private hasRestarted = false;
 
+  /** The wait before a crashed server is started again, while it runs */
+  private restartTimer: NodeJS.Timeout | null = null;
+
   private serverPath: string = "";
 
   constructor(outputChannel: vscode.OutputChannel) {
@@ -171,7 +176,10 @@ class CnxServerClient {
         if (code !== 0 && !this.hasRestarted) {
           this.hasRestarted = true;
           this.outputChannel.appendLine("Attempting to restart server...");
-          setTimeout(() => this.start(), 1000);
+          this.restartTimer = setTimeout(
+            () => this.start(),
+            SERVER_RESTART_DELAY_MS,
+          );
         } else if (code !== 0) {
           vscode.window.showErrorMessage(
             "cnx server crashed. Please check the output channel for details.",
@@ -215,12 +223,19 @@ class CnxServerClient {
    * Stop the server process
    */
   async stop(): Promise<void> {
+    // A server that crashed a moment ago must not come back after this
+    if (this.restartTimer) {
+      clearTimeout(this.restartTimer);
+      this.restartTimer = null;
+    }
+
     if (!this.process) {
       return;
     }
 
     try {
-      await this.sendRequest("shutdown", {});
+      // The editor waits for this, so not for as long as any other request
+      await this.sendRequest("shutdown", {}, SERVER_SHUTDOWN_TIMEOUT_MS);
     } catch {
       // Ignore shutdown errors
     }
@@ -352,6 +367,7 @@ class CnxServerClient {
   private sendRequest(
     method: string,
     params: Record<string, unknown>,
+    timeoutMs?: number,
   ): Promise<unknown> {
     return new Promise((resolve, reject) => {
       if (!this.process?.stdin) {
@@ -361,7 +377,7 @@ class CnxServerClient {
 
       const id = ++this.requestId;
       const config = vscode.workspace.getConfiguration("cnx");
-      const timeout = config.get<number>("serverTimeout", 30000);
+      const timeout = timeoutMs ?? config.get<number>("serverTimeout", 30000);
 
       // Set up timeout
       const timer = setTimeout(() => {

@@ -386,6 +386,11 @@ export function resolveNextParent<T extends IMinimalSymbol>(
     return typeSymbol.id ?? typeSymbol.name;
   }
 
+  // No symbol for the type itself, but its members name it as their parent
+  if (symbols.some((s) => s.parentId === typeName)) {
+    return typeName;
+  }
+
   // Type not found, use scoped type name
   return scopedTypeName;
 }

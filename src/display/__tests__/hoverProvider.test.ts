@@ -130,16 +130,16 @@ describe("CnxHoverProvider", () => {
       );
 
       const hover = await provider.provideHover(
-        vscode.createMockTextDocument({
+        editor.createMockTextDocument({
           content: source,
-          uri: vscode.Uri.file("/test/motor.cnx"),
+          uri: editor.Uri.file("/test/motor.cnx"),
           fileName: "/test/motor.cnx",
-        }),
+        }) as never,
         new vscode.Position(1, 15),
-        vscode.createMockCancellationToken(),
+        editor.createMockCancellationToken() as never,
       );
 
-      const text = (hover!.contents as vscode.MarkdownString).value;
+      const text = (hover!.contents as unknown as vscode.MarkdownString).value;
       expect(text).toContain("void Motor.start()");
       expect(text).not.toContain("Motor__start");
     });
@@ -343,15 +343,17 @@ describe("CnxHoverProvider", () => {
         })),
       );
       const hover = await provider.provideHover(
-        vscode.createMockTextDocument({
+        editor.createMockTextDocument({
           content: source,
-          uri: vscode.Uri.file("/test/test.cnx"),
+          uri: editor.Uri.file("/test/test.cnx"),
           fileName: "/test/test.cnx",
-        }),
+        }) as never,
         new vscode.Position(0, 0),
-        vscode.createMockCancellationToken(),
+        editor.createMockCancellationToken() as never,
       );
-      return hover ? (hover.contents as vscode.MarkdownString).value : "";
+      return hover
+        ? (hover.contents as unknown as vscode.MarkdownString).value
+        : "";
     };
 
     it.each([

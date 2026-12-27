@@ -9,6 +9,8 @@ import type { ISymbolInfo } from "../../server/CnxServerClient";
 import WorkspaceIndex from "../../state/WorkspaceIndex";
 import SymbolResolver from "../../state/SymbolResolver";
 
+const editor = vscode as unknown as typeof import("../../__mocks__/vscode");
+
 describe("CnxCompletionProvider", () => {
   it("should not write debug files to /tmp", () => {
     const source = fs.readFileSync(
@@ -188,22 +190,6 @@ function callAddArduinoFallbacks(
   ).addArduinoFallbacks(allItems, prefix);
 }
 
-// Helper to access private getNamedMemberCompletions
-function callGetNamedMemberCompletions(
-  provider: CnxCompletionProvider,
-  symbols: ISymbolInfo[],
-  parentName: string,
-): vscode.CompletionItem[] {
-  return (
-    provider as unknown as {
-      getNamedMemberCompletions: (
-        symbols: ISymbolInfo[],
-        parentName: string,
-      ) => vscode.CompletionItem[];
-    }
-  ).getNamedMemberCompletions(symbols, parentName);
-}
-
 describe("filterCompletionsByPrefix", () => {
   const resolver = new SymbolResolver(null);
   const provider = new CnxCompletionProvider(resolver);
@@ -301,11 +287,11 @@ describe("addArduinoFallbacks", () => {
   });
 });
 
-describe("getNamedMemberCompletions — type resolution", () => {
+describe("a typed variable's members", () => {
   const resolver = new SymbolResolver(null);
   const provider = new CnxCompletionProvider(resolver);
 
-  it("resolves typed variable to struct members", () => {
+  it("come from its type, inside the scope that declares it", () => {
     const symbols: ISymbolInfo[] = [
       {
         name: "Sensor",
@@ -349,10 +335,24 @@ describe("getNamedMemberCompletions — type resolution", () => {
     ];
 
     // "current" is a typed variable — should resolve to TSensorValue members
-    const items = callGetNamedMemberCompletions(provider, symbols, "current");
-    const n = names(items);
-    expect(n).toContain("value");
-    expect(n).toContain("valid");
+    const inScope = callGetMemberCompletions(
+      provider,
+      symbols,
+      ["current"],
+      "Sensor",
+      null,
+    );
+    expect(names(inScope)).toEqual(["value", "valid"]);
+
+    // Outside Sensor the bare name is not Sensor's variable (ADR-057)
+    const outside = callGetMemberCompletions(
+      provider,
+      symbols,
+      ["current"],
+      null,
+      null,
+    );
+    expect(outside).toEqual([]);
   });
 });
 
@@ -914,10 +914,10 @@ describe("global keyword completions", () => {
       } as never,
     );
     const items = await provider.provideCompletionItems(
-      vscode.createMockTextDocument({ content }),
+      editor.createMockTextDocument({ content }) as never,
       new vscode.Position(1, 5),
-      vscode.createMockCancellationToken(),
-      vscode.createMockCompletionContext(),
+      editor.createMockCancellationToken() as never,
+      editor.createMockCompletionContext() as never,
     );
     return items.map((item) => String(item.label));
   };

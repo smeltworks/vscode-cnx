@@ -549,17 +549,15 @@ export default class CnxCompletionProvider
       return [];
     }
 
-    // Handle single-element chains (simple member access)
-    if (chain.length === 1) {
-      return this.getSingleElementCompletions(
-        symbols,
-        chain[0],
-        currentScope,
-        currentFunction,
-      );
+    // this. and global. alone leave out the function being written
+    if (chain.length === 1 && chain[0] === "this") {
+      return this.getThisCompletions(symbols, currentScope, currentFunction);
+    }
+    if (chain.length === 1 && chain[0] === "global") {
+      return this.getGlobalDotCompletions(symbols, currentFunction);
     }
 
-    // Handle chained access (e.g., this.GPIO7.)
+    // Every other chain, of one name or many, is walked the same way
     return this.getChainedCompletions(
       chain,
       currentScope,
@@ -568,26 +566,6 @@ export default class CnxCompletionProvider
       source,
       line,
     );
-  }
-
-  /**
-   * Handle single-element member access: this., global., or ScopeName.
-   */
-  private getSingleElementCompletions(
-    symbols: ISymbolInfo[],
-    parentName: string,
-    currentScope: string | null,
-    currentFunction: string | null,
-  ): vscode.CompletionItem[] {
-    if (parentName === "this") {
-      return this.getThisCompletions(symbols, currentScope, currentFunction);
-    }
-
-    if (parentName === "global") {
-      return this.getGlobalDotCompletions(symbols, currentFunction);
-    }
-
-    return this.getNamedMemberCompletions(symbols, parentName);
   }
 
   /**
@@ -641,51 +619,8 @@ export default class CnxCompletionProvider
   }
 
   /**
-   * Handle ScopeName. — returns members with matching parent
-   * Symbols have already been merged (local + included) by getMemberCompletions.
-   * If no direct members found and parentName is a typed variable,
-   * resolves the type and looks up members of that type (e.g. struct fields).
-   */
-  private getNamedMemberCompletions(
-    symbols: ISymbolInfo[],
-    parentName: string,
-  ): vscode.CompletionItem[] {
-    let members = symbols.filter((s) => s.parentId === parentName);
-    this.debug(
-      `cnx DEBUG: Found ${members.length} members with parent="${parentName}"`,
-    );
-
-    // Type resolution: if parentName is a typed variable, look up members of its type
-    if (members.length === 0) {
-      const variable = symbols.find(
-        (s) =>
-          s.name === parentName &&
-          s.type &&
-          (s.kind === "variable" || s.kind === "field"),
-      );
-      if (variable?.type) {
-        this.debug(
-          `cnx DEBUG: "${parentName}" is typed as "${variable.type}", looking up type members`,
-        );
-        const typeSymbol = symbols.find((s) => s.name === variable.type);
-        const typeId = typeSymbol?.id ?? variable.type;
-        members = symbols.filter((s) => s.parentId === typeId);
-        this.debug(
-          `cnx DEBUG: Found ${members.length} members for type "${variable.type}"`,
-        );
-      }
-    }
-
-    if (members.length > 0) {
-      return members.map(createSymbolCompletion);
-    }
-
-    this.debug(`cnx DEBUG: No members found for parent="${parentName}"`);
-    return [];
-  }
-
-  /**
-   * Handle chained access (e.g., this.GPIO7.) via type-aware resolution
+   * Handle a chain of names (`LED.`, `current.`, `this.GPIO7.`): the resolver
+   * walks it to the scope or type whose members are shown
    */
   private getChainedCompletions(
     chain: string[],

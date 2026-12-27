@@ -419,6 +419,29 @@ describe("resolveNextParent", () => {
       "Scope__UnknownType",
     );
   });
+
+  it("names the type itself when only its members are known", () => {
+    // A struct's fields read from the source text, with no symbol for the struct
+    const symbol: IMinimalSymbol = {
+      name: "current",
+      fullName: "Sensor__current",
+      id: "Sensor.current",
+      parentId: "Sensor",
+      kind: "variable",
+      type: "TSensorValue",
+    };
+    const field: IMinimalSymbol = {
+      name: "value",
+      fullName: "TSensorValue.value",
+      parentId: "TSensorValue",
+      kind: "field",
+      type: "f32",
+    };
+
+    expect(
+      resolveNextParent(symbol, "Sensor", "current", "Sensor", [symbol, field]),
+    ).toBe("TSensorValue");
+  });
 });
 
 // ============================================================================

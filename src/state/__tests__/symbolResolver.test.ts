@@ -277,6 +277,134 @@ describe("SymbolResolver", () => {
   // resolveAtPosition — cross-file
   // ============================================================================
 
+  describe("resolveAtPosition — a type declared in a scope", () => {
+    const SOURCE = [
+      "scope Motor {",
+      "  public enum State { IDLE, RUN }",
+      "  public struct Config { u32 speed; }",
+      "  private mut State current <- State.IDLE;",
+      "  public void start() {",
+      "    current <- State.RUN;",
+      "  }",
+      "}",
+      "Motor.Config settings <- {speed: 10};",
+      "u32 speedOf(Motor.State state) {",
+      "  return (state = Motor.State.RUN) ? settings.speed : 0;",
+      "}",
+    ];
+    // As cnx 0.5.0's parseSymbols sends them
+    const SYMBOLS: ISymbolInfo[] = [
+      {
+        name: "Motor",
+        line: 1,
+        fullName: "Motor",
+        kind: "namespace",
+        id: "Motor",
+      },
+      {
+        name: "State",
+        line: 2,
+        fullName: "Motor__State",
+        kind: "enum",
+        parent: "Motor",
+        id: "Motor.State",
+        parentId: "Motor",
+      },
+      {
+        name: "RUN",
+        line: 2,
+        fullName: "Motor__State__RUN",
+        kind: "enumMember",
+        parent: "Motor__State",
+        id: "Motor.State.RUN",
+        parentId: "Motor.State",
+      },
+      {
+        name: "Config",
+        line: 3,
+        fullName: "Motor__Config",
+        kind: "struct",
+        parent: "Motor",
+        id: "Motor.Config",
+        parentId: "Motor",
+      },
+      {
+        name: "speed",
+        line: 3,
+        fullName: "Motor__Config.speed",
+        kind: "field",
+        type: "u32",
+        parent: "Motor__Config",
+        id: "Motor.Config.speed",
+        parentId: "Motor.Config",
+      },
+      {
+        name: "current",
+        line: 4,
+        fullName: "Motor__current",
+        kind: "variable",
+        type: "Motor__State",
+        parent: "Motor",
+        id: "Motor.current",
+        parentId: "Motor",
+      },
+      {
+        name: "settings",
+        line: 9,
+        fullName: "settings",
+        kind: "variable",
+        type: "Motor__Config",
+        id: "settings",
+      },
+    ];
+
+    /** The id of what `name` resolves to, where it follows `before` */
+    const idAt = (before: string, name: string): string | undefined => {
+      const line = SOURCE.findIndex((text) => text.includes(before + name));
+      const startCharacter =
+        SOURCE[line].indexOf(before + name) + before.length;
+      return new SymbolResolver(null).resolveAtPosition(
+        SOURCE[line],
+        name,
+        { startCharacter },
+        SOURCE.join("\n"),
+        line,
+        SYMBOLS,
+        Uri.file("/test/motor.cnx"),
+      )?.id;
+    };
+
+    it.each([
+      ["a member of a type named from inside its scope", "State.", "RUN"],
+      ["a member of a type named in full", "Motor.State.", "RUN"],
+    ])("resolves %s", (_name, before, name) => {
+      expect(idAt(before, name)).toBe("Motor.State.RUN");
+    });
+
+    it("resolves a field through its variable's scoped type", () => {
+      expect(idAt("settings.", "speed")).toBe("Motor.Config.speed");
+    });
+
+    it("resolves the type itself after its scope's name", () => {
+      expect(idAt("(Motor.", "State")).toBe("Motor.State");
+    });
+
+    it("resolves nothing after a name it does not know", () => {
+      expect(idAt("(state = Motor.State.", "RUN")).toBe("Motor.State.RUN");
+      expect(
+        new SymbolResolver(null).resolveAtPosition(
+          "  wheel.RUN;",
+          "RUN",
+          { startCharacter: 8 },
+          SOURCE.join("\n"),
+          9,
+          SYMBOLS,
+          Uri.file("/test/motor.cnx"),
+        ),
+      ).toBeUndefined();
+    });
+  });
+
   describe("resolveAtPosition — cross-file", () => {
     it("falls back to workspace for unknown symbol", () => {
       const workspaceSymbol = makeSymbol({
