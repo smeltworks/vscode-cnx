@@ -4,7 +4,7 @@ import { activateExtension, openFixtureFile, sleep } from "./helpers";
 
 suite("Extension Activation", () => {
   test("extension is present", () => {
-    const ext = vscode.extensions.getExtension("jlaustill.vscode-c-next");
+    const ext = vscode.extensions.getExtension("jlaustill.vscode-cnx");
     assert.ok(ext, "Extension should be found by ID");
   });
 
@@ -13,21 +13,21 @@ suite("Extension Activation", () => {
     assert.ok(ext.isActive, "Extension should be active after opening .cnx");
   });
 
-  test("registers cnext.openPreview command", async () => {
+  test("registers cnx.openPreview command", async () => {
     await activateExtension();
     const commands = await vscode.commands.getCommands(true);
     assert.ok(
-      commands.includes("cnext.openPreview"),
-      "cnext.openPreview should be registered",
+      commands.includes("cnx.openPreview"),
+      "cnx.openPreview should be registered",
     );
   });
 
-  test("registers cnext.openPreviewToSide command", async () => {
+  test("registers cnx.openPreviewToSide command", async () => {
     await activateExtension();
     const commands = await vscode.commands.getCommands(true);
     assert.ok(
-      commands.includes("cnext.openPreviewToSide"),
-      "cnext.openPreviewToSide should be registered",
+      commands.includes("cnx.openPreviewToSide"),
+      "cnx.openPreviewToSide should be registered",
     );
   });
 
@@ -45,12 +45,27 @@ suite("Extension Activation", () => {
     );
   });
 
-  test("recognizes .cnx files as cnext language", async () => {
+  test("nests generated C and header files under their .cnx file", () => {
+    const nesting = vscode.workspace.getConfiguration("explorer.fileNesting");
+    const patterns = nesting.get<Record<string, string>>("patterns") ?? {};
+
+    assert.strictEqual(nesting.get("enabled"), true);
+    assert.strictEqual(
+      patterns["*.cnx"],
+      "${capture}.c, ${capture}.cpp, ${capture}.h, ${capture}.hpp",
+    );
+    assert.ok(
+      patterns["*.expected.c"]?.includes("${capture}.expected.h"),
+      "a test's expected files should fold under its expected .c file",
+    );
+  });
+
+  test("recognizes .cnx files as cnx language", async () => {
     const doc = await openFixtureFile("hello.cnx");
     assert.strictEqual(
       doc.languageId,
-      "cnext",
-      "Language ID should be cnext for .cnx files",
+      "cnx",
+      "Language ID should be cnx for .cnx files",
     );
   });
 });

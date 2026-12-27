@@ -1,11 +1,11 @@
 import * as vscode from "vscode";
 import * as path from "node:path";
 import * as fs from "node:fs";
-import { ISymbolInfo } from "../server/CNextServerClient";
+import { ISymbolInfo } from "../server/CnxServerClient";
 import WorkspaceIndex from "../state/WorkspaceIndex";
 import SymbolResolver from "../state/SymbolResolver";
 import { extractStructFields } from "../state/utils";
-import CNextExtensionContext from "../ExtensionContext";
+import CnxExtensionContext from "../ExtensionContext";
 import {
   findDocumentOutputPath,
   findWordInSource,
@@ -17,7 +17,7 @@ import { getWordContext } from "./providerUtils";
  * Language type for file detection
  * Mirrors TLanguage from the transpiler but defined locally to avoid direct import
  */
-type TLanguage = "c" | "cpp" | "cnext";
+type TLanguage = "c" | "cpp" | "cnx";
 
 /**
  * Extended symbol info that includes source file path
@@ -27,7 +27,7 @@ interface ISymbolWithFile extends ISymbolInfo {
 }
 
 /**
- * C-Next primitive type info for hover
+ * cnx primitive type info for hover
  */
 const TYPE_INFO: Record<string, { description: string; bits: number }> = {
   u8: { description: "Unsigned 8-bit integer", bits: 8 },
@@ -54,7 +54,7 @@ const TYPE_INFO: Record<string, { description: string; bits: number }> = {
 };
 
 /**
- * C-Next keyword info for hover
+ * cnx keyword info for hover
  */
 const KEYWORD_INFO: Record<string, string> = {
   // Declaration keywords
@@ -64,7 +64,9 @@ const KEYWORD_INFO: Record<string, string> = {
   class: "Declares a type with fields and methods (instances via pointer)",
   struct: "Declares a data structure (ADR-014)",
   enum: "Declares a type-safe enumeration (ADR-017)",
-  const: "Declares a compile-time constant value (ADR-013)",
+  const:
+    "Rejected by cnx (E0898): every binding is read-only by default, so remove `const` (ADR-071)",
+  mut: "Declares a binding that is written after its declaration; without it a binding is read-only (ADR-071)",
 
   // Control flow
   if: "Conditional statement",
@@ -72,6 +74,7 @@ const KEYWORD_INFO: Record<string, string> = {
   for: "Loop with initialization, condition, and increment",
   while: "Loop with condition",
   do: "Do-while loop - executes at least once (ADR-027)",
+  forever: "Infinite loop; the only way to write an intentional one (ADR-113)",
   switch: "Multi-way branch with required braces per case (ADR-025)",
   case: "Switch case label - use || for multiple values",
   default: "Default switch case - use default(n) for counted cases",
@@ -96,20 +99,23 @@ const KEYWORD_INFO: Record<string, string> = {
   global: "Refers to global scope members",
 
   // Operators
-  sizeof: "Returns the size of a type or expression in bytes (ADR-023)",
+  sizeof:
+    "Rejected by cnx (E0603): use `.memory_byte_length` on the value or type instead (ADR-058)",
 
   // Register access modifiers
   rw: "Read-write access modifier for register members",
   ro: "Read-only access modifier for register members",
   wo: "Write-only access modifier for register members",
   w1c: "Write-1-to-clear access modifier for register members",
+  w0c: "Write-0-to-clear access modifier for register members",
   w1s: "Write-1-to-set access modifier for register members",
 
   // Legacy (kept for compatibility)
   namespace: 'Legacy: Use "scope" instead (ADR-016)',
 
-  // ADR-047: NULL keyword for C interop
-  NULL: "C library null pointer - only valid in comparison with C stream functions",
+  NULL: "Rejected by cnx (E0949): C's null pointer is written `C_NULL` (ADR-046)",
+  C_NULL:
+    "C's null pointer, for C interop only: compare a C pointer with it before use (ADR-046)",
 };
 
 /**
@@ -189,7 +195,7 @@ function buildCLibraryHover(
   md.appendMarkdown(`${info.description}\n\n`);
   md.appendCodeblock(info.signature, "c");
   md.appendMarkdown(`\n**NULL Return:** ${info.nullMeaning}\n\n`);
-  md.appendMarkdown(`*Must check return value against NULL*\n\n`);
+  md.appendMarkdown(`*Must check return value against C_NULL*\n\n`);
   md.appendMarkdown(`[Documentation](${info.docsUrl})`);
 
   return md;
@@ -207,7 +213,7 @@ function buildForbiddenFunctionHover(
 
   md.appendMarkdown(`**[C Library - Not Supported]** \`${funcName}\`\n\n`);
   md.appendMarkdown(`⚠️ ${reason}\n\n`);
-  md.appendMarkdown(`*This function is not available in C-Next v1.*`);
+  md.appendMarkdown(`*This function is not available in cnx v1.*`);
 
   return md;
 }
@@ -221,7 +227,7 @@ function detectLanguage(filePath: string): TLanguage {
 
   switch (ext) {
     case ".cnx":
-      return "cnext";
+      return "cnx";
     case ".cpp":
     case ".cc":
     case ".cxx":
@@ -245,8 +251,8 @@ function detectLanguage(filePath: string): TLanguage {
  */
 function getLanguageLabel(language: TLanguage, ext: string): string {
   switch (language) {
-    case "cnext":
-      return `C-Next (${ext})`;
+    case "cnx":
+      return `cnx (${ext})`;
     case "cpp":
       return `C++ (${ext})`;
     case "c":
@@ -399,11 +405,13 @@ function buildFunctionHover(
   let displaySignature =
     symbol.signature || `${symbol.type || "void"} ${symbol.name}()`;
   if (symbol.parent) {
-    const underscoreName = `${symbol.parent}_${symbol.name}`;
-    const dotName = `${symbol.parent}.${symbol.name}`;
-    displaySignature = displaySignature.replace(underscoreName, dotName);
+    // The signature names the function as C does: "void Motor__start()"
+    displaySignature = displaySignature.replace(
+      symbol.fullName,
+      symbol.id ?? `${symbol.parent}.${symbol.name}`,
+    );
   }
-  md.appendCodeblock(displaySignature, "cnext");
+  md.appendCodeblock(displaySignature, "cnx");
   if (scopeName) {
     md.appendMarkdown(`\n*Defined in: ${scopeName} scope*`);
   }
@@ -456,7 +464,7 @@ function buildRegisterMemberHover(
   const { symbol, displayName, displayParent } = ctx;
   const access = symbol.accessModifier || "rw";
   md.appendMarkdown(`**register member** \`${displayName}\`\n\n`);
-  md.appendCodeblock(`${symbol.type || "u32"} ${access}`, "cnext");
+  md.appendCodeblock(`${symbol.type || "u32"} ${access}`, "cnx");
   md.appendMarkdown(`\n*Access:* ${getAccessDescription(access)}`);
   if (displayParent) {
     md.appendMarkdown(`\n\n*Register:* ${displayParent}`);
@@ -585,16 +593,16 @@ function buildSymbolHover(
 }
 
 /**
- * C-Next Hover Provider
- * Provides hover information for C-Next source files
+ * cnx Hover Provider
+ * Provides hover information for cnx source files
  * Supports cross-file symbol lookup via WorkspaceIndex
  * Falls back to C/C++ extension for stdlib functions via generated .c files
  */
-export default class CNextHoverProvider implements vscode.HoverProvider {
+export default class CnxHoverProvider implements vscode.HoverProvider {
   constructor(
     private readonly resolver: SymbolResolver,
     private readonly workspaceIndex?: WorkspaceIndex,
-    private readonly extensionContext?: CNextExtensionContext,
+    private readonly extensionContext?: CnxExtensionContext,
   ) {}
 
   /**
@@ -773,7 +781,7 @@ export default class CNextHoverProvider implements vscode.HoverProvider {
           );
         }
 
-        // Post-process hover contents: replace C++ :: with C-Next dot notation
+        // Post-process hover contents: replace C++ :: with cnx dot notation
         // Only replace :: between word characters (avoids https://, etc.)
         const scopeOpRegex = /(\w)::(\w)/g;
         const contents = hover.contents.map((content) => {
@@ -799,7 +807,7 @@ export default class CNextHoverProvider implements vscode.HoverProvider {
       }
     } catch (err) {
       // Silently fail - C/C++ extension might not be installed
-      console.error("C-Next: Failed to query C/C++ hover:", err);
+      console.error("cnx: Failed to query C/C++ hover:", err);
     }
 
     return null;

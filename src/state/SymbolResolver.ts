@@ -10,9 +10,9 @@
 import * as vscode from "vscode";
 import { ISymbolInfo } from "./types";
 import {
-  extractTrailingWord,
   findSymbolByName,
   findSymbolWithFallback,
+  parseMemberAccessChain,
   resolveChainStart,
   resolveNextParent,
   concatParentName,
@@ -44,9 +44,12 @@ export default class SymbolResolver {
 
   /**
    * Resolve the symbol at a cursor position, handling:
-   *  - dot-access parent extraction
+   *  - the whole dot-chain before the word, walked as completion walks it
    *  - `this` → current scope, `global` → top-level
    *  - local-first, then workspace fallback
+   *
+   * Hover and go to definition still take the first match in the whole
+   * workspace index, which depends on the order of indexing: issue #38.
    */
   resolveAtPosition(
     lineText: string,
@@ -57,54 +60,39 @@ export default class SymbolResolver {
     localSymbols: ISymbolInfo[],
     documentUri: vscode.Uri,
   ): IResolvedSymbol | undefined {
-    const parentName = this.resolveParentContext(
-      lineText,
-      wordRange,
-      documentSource,
-      cursorLine,
-    );
+    const chain = SymbolResolver.chainBefore(lineText, wordRange);
 
-    if (parentName) {
-      return this.resolveWithParent(
-        word,
-        parentName,
-        localSymbols,
-        documentUri,
-      );
+    const isTopLevel = chain.length === 1 && chain[0] === "global";
+    if (chain.length === 0 || isTopLevel) {
+      return this.resolveWithoutParent(word, localSymbols, documentUri);
     }
 
-    return this.resolveWithoutParent(word, localSymbols, documentUri);
+    const parentId = SymbolResolver.walkChain(
+      chain,
+      documentSource,
+      cursorLine,
+      this.workspaceSymbols(localSymbols, documentUri),
+    );
+    if (!parentId) {
+      return undefined;
+    }
+    return this.resolveWithParent(word, parentId, localSymbols, documentUri);
   }
 
   /**
-   * Detect dot context and resolve this/global qualifiers to a parent name.
+   * The names of the dot-chain that ends just before the word:
+   * `Motor.State.RUN` at `RUN` gives `["Motor", "State"]`.
    */
-  private resolveParentContext(
+  private static chainBefore(
     lineText: string,
     wordRange: IWordRange,
-    documentSource: string,
-    cursorLine: number,
-  ): string | undefined {
-    const charBefore =
-      wordRange.startCharacter > 0
-        ? lineText.charAt(wordRange.startCharacter - 1)
-        : "";
-
-    let parentName: string | undefined;
-    if (charBefore === ".") {
-      const beforeDot = lineText.substring(0, wordRange.startCharacter - 1);
-      parentName = extractTrailingWord(beforeDot) ?? undefined;
+  ): string[] {
+    const beforeWord = lineText.substring(0, wordRange.startCharacter);
+    if (!beforeWord.endsWith(".")) {
+      return [];
     }
-
-    if (parentName === "this") {
-      return (
-        ScopeTracker.getCurrentScope(documentSource, cursorLine) ?? parentName
-      );
-    }
-    if (parentName === "global") {
-      return undefined;
-    }
-    return parentName;
+    const access = parseMemberAccessChain(beforeWord);
+    return access ? access.chain.split(".").filter((name) => name !== "") : [];
   }
 
   /**
@@ -165,7 +153,9 @@ export default class SymbolResolver {
    * Walk a dot-chain (e.g. `["this", "GPIO7", "DataRegister"]`) and return
    * the final parent name that can be used for member lookup.
    *
-   * Ported from CompletionProvider.resolveChainedAccess().
+   * For completion: the chain is walked through what the document can see,
+   * which is its own symbols and those of the files it includes. A symbol of
+   * any other file is not a name cnx would accept here.
    */
   resolveChain(
     chain: string[],
@@ -173,6 +163,23 @@ export default class SymbolResolver {
     cursorLine: number,
     localSymbols: ISymbolInfo[],
     documentUri: vscode.Uri,
+  ): string | null {
+    return SymbolResolver.walkChain(
+      chain,
+      documentSource,
+      cursorLine,
+      this.visibleSymbols(localSymbols, documentUri),
+    );
+  }
+
+  /**
+   * Walk a dot-chain through the given symbols
+   */
+  private static walkChain(
+    chain: string[],
+    documentSource: string,
+    cursorLine: number,
+    allSymbols: ISymbolInfo[],
   ): string | null {
     if (chain.length === 0) return null;
 
@@ -190,21 +197,22 @@ export default class SymbolResolver {
     let currentParent = startResult.parent;
     const { startIndex } = startResult;
 
-    // For named scopes with a single-element chain (e.g. ["Ossm"]),
-    // the parent is already the scope name — nothing else to resolve.
-    // However, if the name is a typed variable (e.g. "current" with type "TSensorValue"),
-    // resolve to the type so struct member lookup works.
-    if (startIndex === 0 && chain.length === 1) {
-      return this.resolveVariableType(currentParent, localSymbols, documentUri);
-    }
-
-    // Merge local + workspace symbols for lookup
-    const allSymbols = this.mergeSymbols(localSymbols, documentUri);
-
     for (let i = startIndex; i < chain.length; i++) {
       const memberName = chain[i];
+      // The chain's first name, when it is not `this` or `global`, is a bare
+      // name: a member of the current scope, else a global (ADR-057). A
+      // function's locals are not in the list, so another scope's member of
+      // the same name must not stand in for one.
+      const isBareName = i === 0;
+      if (isBareName) {
+        currentParent = "";
+      }
       const parentConstraint = currentParent === "" ? null : currentParent;
-      const symbol = findSymbolByName(allSymbols, memberName, parentConstraint);
+      const symbol = isBareName
+        ? ((currentScope
+            ? findSymbolByName(allSymbols, memberName, currentScope)
+            : undefined) ?? findSymbolByName(allSymbols, memberName, null))
+        : findSymbolByName(allSymbols, memberName, parentConstraint);
 
       if (!symbol) {
         currentParent = concatParentName(currentParent, memberName);
@@ -228,10 +236,13 @@ export default class SymbolResolver {
   // --------------------------------------------------------------------------
 
   /**
-   * Return all symbols whose `parentId` matches `parentName`.
-   * Merges local symbols, workspace symbols, and included-file symbols.
-   * Deduplicates by id so the same symbol from multiple sources
-   * is only returned once.
+   * Return all symbols whose `parentId` matches `parentName`, from what the
+   * document can see: its own symbols, then those of the files it includes.
+   * Deduplicates by id so the same symbol from two sources is returned once.
+   *
+   * The workspace index is not searched: it would add the members of every
+   * other file that declares the same name, and the saved copy of this
+   * document, which still has members the unsaved text has deleted.
    */
   findMembers(
     parentName: string,
@@ -241,34 +252,11 @@ export default class SymbolResolver {
     const seen = new Set<string>();
     const result: ISymbolInfo[] = [];
 
-    const add = (sym: ISymbolInfo): void => {
+    for (const sym of this.visibleSymbols(localSymbols, documentUri)) {
       const key = sym.id ?? sym.fullName;
-      if (seen.has(key)) return;
+      if (sym.parentId !== parentName || seen.has(key)) continue;
       seen.add(key);
       result.push(sym);
-    };
-
-    // Local symbols first (higher priority)
-    for (const sym of localSymbols) {
-      if (sym.parentId === parentName) {
-        add(sym);
-      }
-    }
-
-    if (this.workspaceIndex) {
-      // Workspace-wide symbols
-      for (const sym of this.workspaceIndex.getAllSymbols()) {
-        if (sym.parentId === parentName) {
-          add(sym);
-        }
-      }
-
-      // Included file symbols
-      for (const sym of this.workspaceIndex.getIncludedSymbols(documentUri)) {
-        if (sym.parentId === parentName) {
-          add(sym);
-        }
-      }
     }
 
     return result;
@@ -279,40 +267,27 @@ export default class SymbolResolver {
   // --------------------------------------------------------------------------
 
   /**
-   * If `name` is a typed variable/field, return its type name for member lookup.
-   * Otherwise return the name unchanged (it's likely a scope/namespace).
+   * What the document can see: its own symbols, then those of the files it
+   * includes. The document's symbols come first, so they win a name lookup.
    */
-  private resolveVariableType(
-    name: string,
+  private visibleSymbols(
     localSymbols: ISymbolInfo[],
     documentUri: vscode.Uri,
-  ): string {
-    const allSymbols = this.mergeSymbols(localSymbols, documentUri);
+  ): ISymbolInfo[] {
+    if (!this.workspaceIndex) return localSymbols;
 
-    // Look up the symbol by name (any parent)
-    const symbol = findSymbolByName(allSymbols, name);
-    if (
-      symbol?.type &&
-      (symbol.kind === "variable" || symbol.kind === "field")
-    ) {
-      // Check if there are actual members using this type as parentId
-      const typeSymbol = allSymbols.find((s) => s.name === symbol.type);
-      const typeId = typeSymbol?.id ?? symbol.type;
-      const hasMembers = allSymbols.some((s) => s.parentId === typeId);
-      if (hasMembers) {
-        return typeId;
-      }
-    }
-
-    return name;
+    return [
+      ...localSymbols,
+      ...this.workspaceIndex.getIncludedSymbols(documentUri),
+    ];
   }
 
   /**
-   * Combine local symbols with workspace and included symbols for chain walking.
-   * Local symbols take precedence (they appear first in the merged array,
-   * and findSymbolByName returns the first match).
+   * The document's own symbols, then every symbol of the workspace and of
+   * the document's includes. The document's symbols come first, so they win
+   * a name lookup.
    */
-  private mergeSymbols(
+  private workspaceSymbols(
     localSymbols: ISymbolInfo[],
     documentUri: vscode.Uri,
   ): ISymbolInfo[] {

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-VS Code extension for C-Next, a safer C for embedded systems. Provides syntax highlighting, live C preview, IntelliSense, and error diagnostics for `.cnx` files. The extension communicates with the C-Next transpiler via JSON-RPC (`cnext --serve`).
+VS Code extension for cnx, a safer C for embedded systems. Provides syntax highlighting, live C preview, IntelliSense, and error diagnostics for `.cnx` files. The extension communicates with the cnx transpiler via JSON-RPC (`cnx --serve`).
 
 ## Commands
 
@@ -16,8 +16,10 @@ npm run lint:fix      # Auto-fix linting issues
 npm run typecheck     # TypeScript type checking (not in CI, see Known Issues)
 npm run prettier:check # Check formatting
 npm run prettier:fix  # Auto-format code
-npm test              # Run Vitest tests
+npm run cspell:check  # Spelling; new words go in .cspell.json
+npm test              # Run Vitest tests (unit + real-server integration)
 npm run test:coverage # Tests with v8 coverage
+npm run test:vscode   # Tests inside a real VS Code (needs a display: xvfb-run -a)
 npm run package       # Create .vsix package
 ```
 
@@ -28,41 +30,47 @@ To debug: Open in VS Code and press F5.
 `pr-checks.yml` runs parallel jobs: lint + build first, then tests + package.
 Always run `npm run prettier:fix` before committing new files.
 SonarCloud analysis runs via `sonarqube-scan-action@v5` (requires SONAR_TOKEN secret).
+The unit-test job installs the transpiler with `npm i -g @smeltworks/cnx`, so integration tests run against the latest published cnx.
 
 ## Packaging
 
-VS Code marketplace requires PNG icons - `images/icon.png` (not SVG).
+VS Code marketplace requires PNG icons - `images/icon.png` (not SVG). Both icons come from `smeltworks/smeltworks.github.io` `brand/`.
 
 ## Known Issues
 
-`npm run typecheck` has 4 pre-existing TypeScript errors (not blocking esbuild):
+`npm run typecheck` reports errors that esbuild does not block on (issue #21). Five are in the providers:
 
-- `src/__tests__/completionProvider.test.ts:7` - import.meta requires different module setting
-- `src/completionProvider.ts:246` - string not assignable to TSymbolKind
-- `src/extension.ts:264` - readonly WorkspaceFolder[] vs mutable array
-- `src/hoverProvider.ts:486` - number | undefined not assignable to number
+- `src/display/CompletionProvider.ts` (two TS2345) and `src/display/DefinitionProvider.ts` (TS2322, TS2345) - the two `ISymbolInfo` types (`server/CnxServerClient.ts` and `state/types.ts`) do not agree on `kind`
+- `src/display/HoverProvider.ts` (TS2345) - `IMinimalSymbol[]` passed as `ISymbolInfo[]`
+
+The rest are in tests: `createMockTextDocument`, `createMockOutputChannel` and the other `createMock*` helpers exist only on the vscode mock, not on the real `vscode` types.
 
 ## Architecture
 
 ### Extension Activation Flow
 
-1. Start `CNextServerClient` (JSON-RPC to `cnext --serve` binary)
+1. Start `CnxServerClient` (JSON-RPC to `cnx --serve` binary)
 2. Initialize `WorkspaceIndex` for cross-file symbol lookup
 3. Register IDE providers (completion, hover, definition, preview)
 4. Set up file watchers and event handlers
 
 ### Key Components
 
-| Component          | File                               | Purpose                                                  |
-| ------------------ | ---------------------------------- | -------------------------------------------------------- |
-| CNextServerClient  | `src/server/CNextServerClient.ts`  | JSON-RPC client to transpiler; spawns `cnext --serve`    |
-| WorkspaceIndex     | `src/workspace/WorkspaceIndex.ts`  | Singleton for workspace-wide symbol indexing             |
-| SymbolCache        | `src/workspace/SymbolCache.ts`     | Per-file symbol caching with staleness detection         |
-| IncludeResolver    | `src/workspace/IncludeResolver.ts` | Resolves `#include` to file paths; blocks path traversal |
-| CompletionProvider | `src/completionProvider.ts`        | IntelliSense for keywords, types, symbols                |
-| HoverProvider      | `src/hoverProvider.ts`             | Tooltips with type info and documentation                |
-| DefinitionProvider | `src/definitionProvider.ts`        | Go-to-definition (Ctrl+Click, F12)                       |
-| PreviewProvider    | `src/previewProvider.ts`           | Live C preview webview with scroll sync                  |
+| Component           | File                                | Purpose                                                          |
+| ------------------- | ----------------------------------- | ---------------------------------------------------------------- |
+| CnxServerClient     | `src/server/CnxServerClient.ts`     | JSON-RPC client to transpiler; spawns `cnx --serve`              |
+| resolveServerBinary | `src/server/resolveServerBinary.ts` | Finds the `cnx` command; holds the install hint                  |
+| WorkspaceIndex      | `src/state/WorkspaceIndex.ts`       | Singleton for workspace-wide symbol indexing                     |
+| WorkspaceScanner    | `src/state/WorkspaceScanner.ts`     | Indexes files and follows their includes                         |
+| SymbolCache         | `src/state/SymbolCache.ts`          | Per-file symbol caching with staleness detection                 |
+| SymbolResolver      | `src/state/SymbolResolver.ts`       | Resolves a word or a dot-chain to a symbol                       |
+| ScopeTracker        | `src/state/ScopeTracker.ts`         | Finds the scope, function or register block around a line        |
+| IncludeResolver     | `src/state/IncludeResolver.ts`      | Resolves `#include` to file paths; blocks path traversal         |
+| CompletionProvider  | `src/display/CompletionProvider.ts` | IntelliSense for keywords, types, symbols                        |
+| HoverProvider       | `src/display/HoverProvider.ts`      | Tooltips with type info and documentation                        |
+| DefinitionProvider  | `src/display/DefinitionProvider.ts` | Go-to-definition (Ctrl+Click, F12)                               |
+| PreviewProvider     | `src/display/PreviewProvider.ts`    | Live C preview webview with scroll sync                          |
+| toDiagnostic        | `src/display/toDiagnostic.ts`       | One transpiler error as an editor diagnostic (code, help, range) |
 
 ### Dependency Injection
 
@@ -77,6 +85,16 @@ VS Code marketplace requires PNG icons - `images/icon.png` (not SVG).
 - **Indexing**: `serverClient.parseSymbols()` → stores in SymbolCache
 - **Preview**: Debounced 300ms → shows transpiled C in webview
 
+### Symbol Names From the Server
+
+`parseSymbols` gives every symbol three names, and they join differently:
+
+- `id` / `parentId` join with a dot: `Motor.State.IDLE`. **Member lookup matches on `parentId`.**
+- `fullName` / `parent` join a scope and its member with `__` (ADR-063): `Motor__State__IDLE`. Struct, bitmap and register members keep a dot after their type: `Motor__Flags.ready`.
+- A variable's `type` names a scoped type in full: `Motor__State`.
+
+`QUALIFIED_NAME_SEPARATOR` (`src/constants/qualifiedNameSeparator.ts`) is the `__`. Never join names with a single underscore.
+
 ### Dual-Cache Symbol Architecture
 
 WorkspaceIndex uses two separate SymbolCaches:
@@ -88,7 +106,7 @@ When modifying symbol resolution, ensure the correct cache is queried based on f
 
 ### ReDoS-Safe String Parsing
 
-SonarCloud rule S5852 flags regexes with nested quantifiers. Use utilities in `src/utils.ts` instead:
+SonarCloud rule S5852 flags regexes with nested quantifiers. Use utilities in `src/state/utils.ts` instead:
 
 - `extractTrailingWord(str)` — replaces `/(\w+)$/`
 - `parseMemberAccessChain(linePrefix)` — replaces `/((?:\w+\.)+)\s*(\w*)$/`
@@ -98,37 +116,51 @@ When adding new regexes, avoid patterns like `(\w+)+`, `(a+)+`, or `([^"\\]|\\.)
 
 ### Graceful Degradation
 
-Without transpiler: syntax highlighting + snippets still work. Server crash: auto-restart once.
+Without transpiler: syntax highlighting + snippets still work, and a warning names the package to install. Server crash: auto-restart once.
+
+## Keeping Up With cnx
+
+The language changes faster than this extension. When cnx adds, removes or rejects a keyword, change all of:
+
+- `syntaxes/cnx.tmLanguage.json` — the word patterns
+- `src/display/CompletionProvider.ts` — `KEYWORDS`, `TYPES`, `ACCESS_MODIFIERS`, `LITERALS`
+- `src/display/HoverProvider.ts` — `KEYWORD_INFO`
+- `snippets/cnx.json`
+
+`src/__tests__/grammar.test.ts` pins the grammar's words. `src/__tests__/snippets.integration.test.ts` transpiles every snippet with the real server, so a snippet cnx rejects fails the build; a new snippet needs an entry in its `HOSTS` table.
 
 ## Testing
 
-Unit tests are in `src/__tests__/*.test.ts`. Integration tests are in `src/__tests__/integration/`.
+Tests sit beside the code in `__tests__/` folders; shared helpers and fixtures are in `src/__tests__/`. Files named `*.integration.test.ts` use the real server.
+
+`src/__tests__/extension.test.ts` runs `activate()` against the vscode mock with a stand-in transpiler. A new test takes the mock's own helpers through `const editor = vscode as unknown as typeof import("../__mocks__/vscode")`, which adds no typecheck errors (issue #21).
 
 ```bash
-npm test                # All tests (unit + integration)
-npm run test:unit       # Unit tests only
-npm run test:integration # Integration tests only
-npx vitest run src/__tests__/utils.test.ts  # Single file
+npm test                # All Vitest tests
+npx vitest run src/state/__tests__/utils.test.ts  # Single file
+xvfb-run -a npm run test:vscode   # src/test/: inside a real VS Code
 ```
 
 ### Integration Tests
 
-Integration tests use the **real `cnext --serve` server** with mocked vscode API. They auto-skip via `describeIntegration` when the `cnext` binary is unavailable.
+Integration tests use the **real `cnx --serve` server** with mocked vscode API. They auto-skip via `describeIntegration` when the `cnx` binary is unavailable, so check the test count when a run looks too fast.
 
-**Gotcha:** `cnext` checks `process.env.VITEST` and exits early when set. Integration tests must clear VITEST env vars before spawning the server — see `helpers.ts:startServerClient()`.
+**Gotcha:** `cnx` checks `process.env.VITEST` and exits early when set. Integration tests must clear VITEST env vars before spawning the server — see `helpers.ts:startServerClient()`.
 
-3-layer architecture: ServerClient (parsing) → WorkspaceIndex (indexing/includes) → CompletionFlow (end-to-end completions). Fixture `.cnx` files live in `src/__tests__/integration/fixtures/`.
+**Gotcha:** `transpile` fails with E0515 unless the program names a target. A fixture needs `#pragma target host`, or a `cnx.config.json` with `"target"` in the folder passed to `initialize()`. `parseSymbols` needs neither.
 
-## C-Next Transpiler
+Fixture `.cnx` files live in `src/__tests__/fixtures/`.
 
-The extension requires the C-Next transpiler:
+## cnx Transpiler
+
+The extension requires the cnx transpiler:
 
 ```bash
-npm i -g c-next                       # global
-npm i --save-dev c-next               # local
+npm i -g @smeltworks/cnx              # global
+npm i --save-dev @smeltworks/cnx      # local
 ```
 
-Server discovery order: custom path setting → workspace `node_modules` → global PATH.
+Server discovery order: `cnx.serverPath` setting → workspace `node_modules/.bin/cnx` → `cnx` on PATH. The retired `c-next` package and its `cnext` command are never used: that binary stops at 0.4.0 and does not read `cnx.config.json`.
 
 ## File Structure
 
@@ -136,10 +168,12 @@ Server discovery order: custom path setting → workspace `node_modules` → glo
 src/
 ├── extension.ts          # Main entry, orchestration, event handlers
 ├── ExtensionContext.ts   # Shared context/DI
-├── server/               # JSON-RPC client
-├── workspace/            # Indexing, caching, include resolution
-├── *Provider.ts          # IDE feature providers
-└── __tests__/            # Vitest tests
+├── constants/            # One named constant per file
+├── server/               # JSON-RPC client and transpiler lookup
+├── state/                # Indexing, caching, include and symbol resolution
+├── display/              # IDE feature providers, diagnostics, preview
+├── __tests__/            # Shared test helpers, fixtures, grammar/manifest/snippet tests
+└── test/                 # Tests that run inside a real VS Code
 syntaxes/                 # TextMate grammar
 snippets/                 # Code snippets
 ```

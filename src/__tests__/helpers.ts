@@ -1,26 +1,26 @@
 /**
  * Integration Test Helpers
- * Shared infrastructure for tests that use the real cnext --serve server
+ * Shared infrastructure for tests that use the real cnx --serve server
  */
 
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { describe } from "vitest";
 import * as vscode from "vscode";
-import CNextServerClient from "../server/CNextServerClient";
+import CnxServerClient from "../server/CnxServerClient";
 import WorkspaceIndex from "../state/WorkspaceIndex";
 import type { ISymbolInfo } from "../state/types";
 
 const FIXTURES_DIR = path.resolve(__dirname, "fixtures");
 
 /**
- * Resolve the absolute path to the cnext binary by scanning PATH entries.
+ * Resolve the absolute path to the cnx binary by scanning PATH entries.
  * Avoids executing a bare command name via PATH (SonarCloud S4036).
  */
-function findCnextBinary(): string | null {
+function findCnxBinary(): string | null {
   const dirs = (process.env.PATH ?? "").split(path.delimiter);
   for (const dir of dirs) {
-    const fullPath = path.join(dir, "cnext");
+    const fullPath = path.join(dir, "cnx");
     try {
       fs.accessSync(fullPath, fs.constants.X_OK);
       return fullPath;
@@ -32,22 +32,20 @@ function findCnextBinary(): string | null {
 }
 
 /**
- * Check if the cnext binary is available on the system
+ * Check if the cnx binary is available on the system
  */
-function isCnextAvailable(): boolean {
-  return findCnextBinary() !== null;
+function isCnxAvailable(): boolean {
+  return findCnxBinary() !== null;
 }
 
 /**
- * Conditional describe block that skips when cnext is not installed
+ * Conditional describe block that skips when cnx is not installed
  */
-export const describeIntegration = isCnextAvailable()
-  ? describe
-  : describe.skip;
+export const describeIntegration = isCnxAvailable() ? describe : describe.skip;
 
 /**
  * Vitest env var names that must be cleared for child processes.
- * The cnext binary checks process.env.VITEST and skips execution when set.
+ * The cnx binary checks process.env.VITEST and skips execution when set.
  */
 const VITEST_ENV_VARS = [
   "VITEST",
@@ -57,13 +55,13 @@ const VITEST_ENV_VARS = [
 
 /**
  * Start a server client, temporarily clearing VITEST env vars so the
- * cnext child process actually runs (it checks process.env.VITEST).
+ * cnx child process actually runs (it checks process.env.VITEST).
  */
-export async function startServerClient(): Promise<CNextServerClient> {
-  const outputChannel = vscode.createMockOutputChannel("C-Next Test");
-  const client = new CNextServerClient(outputChannel);
+export async function startServerClient(): Promise<CnxServerClient> {
+  const outputChannel = vscode.createMockOutputChannel("cnx Test");
+  const client = new CnxServerClient(outputChannel);
 
-  // Save and clear VITEST env vars so cnext doesn't skip execution
+  // Save and clear VITEST env vars so cnx doesn't skip execution
   const saved: Record<string, string | undefined> = {};
   for (const key of VITEST_ENV_VARS) {
     saved[key] = process.env[key];
@@ -73,7 +71,7 @@ export async function startServerClient(): Promise<CNextServerClient> {
   try {
     const started = await client.start();
     if (!started) {
-      throw new Error("Failed to start cnext server");
+      throw new Error("Failed to start cnx server");
     }
     return client;
   } finally {
@@ -89,9 +87,7 @@ export async function startServerClient(): Promise<CNextServerClient> {
 /**
  * Reset and create a WorkspaceIndex wired to a real server client
  */
-export function createWorkspaceIndex(
-  client: CNextServerClient,
-): WorkspaceIndex {
+export function createWorkspaceIndex(client: CnxServerClient): WorkspaceIndex {
   // Reset singleton
   const existing = WorkspaceIndex.getInstance();
   existing.dispose();
@@ -151,7 +147,7 @@ export function getWorkspaceInternals(index: WorkspaceIndex) {
       ) => Promise<void>;
     };
     initialized: boolean;
-    serverClient: CNextServerClient | null;
+    serverClient: CnxServerClient | null;
   };
   return {
     cache: raw.cache,

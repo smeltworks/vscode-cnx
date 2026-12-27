@@ -20,7 +20,7 @@ describe("IncludeResolver path boundary validation", () => {
   let includeDir: string;
 
   beforeEach(() => {
-    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cnext-test-"));
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cnx-test-"));
     srcDir = path.join(tmpDir, "src");
     includeDir = path.join(tmpDir, "include");
     fs.mkdirSync(srcDir, { recursive: true });
@@ -33,7 +33,7 @@ describe("IncludeResolver path boundary validation", () => {
 
   it("blocks path traversal that escapes workspace root", () => {
     // Create a file outside workspace to prove it exists but should be blocked
-    const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), "cnext-outside-"));
+    const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), "cnx-outside-"));
     const outsideFile = path.join(outsideDir, "secret.h");
     fs.writeFileSync(outsideFile, "// secret");
 
@@ -101,7 +101,7 @@ describe("IncludeResolver path boundary validation", () => {
 
   it("blocks traversal via local include paths", () => {
     // Even with local include paths, traversal beyond workspace should be blocked
-    const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), "cnext-outside-"));
+    const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), "cnx-outside-"));
     const outsideFile = path.join(outsideDir, "evil.h");
     fs.writeFileSync(outsideFile, "// evil");
 
@@ -125,7 +125,7 @@ describe("IncludeResolver path boundary validation", () => {
 
   it("allows SDK include paths without boundary checking", () => {
     // SDK paths are user-configured and trusted, no boundary check
-    const sdkDir = fs.mkdtempSync(path.join(os.tmpdir(), "cnext-sdk-"));
+    const sdkDir = fs.mkdtempSync(path.join(os.tmpdir(), "cnx-sdk-"));
     const sdkHeader = path.join(sdkDir, "Arduino.h");
     fs.writeFileSync(sdkHeader, "// Arduino SDK");
 
@@ -163,7 +163,7 @@ describe("IncludeResolver path boundary validation", () => {
   });
 
   it("blocks paths with workspace root as prefix but different directory", () => {
-    // e.g., workspace is /tmp/cnext-test-XXX, attacker creates /tmp/cnext-test-XXX-evil/
+    // e.g., workspace is /tmp/cnx-test-XXX, attacker creates /tmp/cnx-test-XXX-evil/
     const evilDir = tmpDir + "-evil";
     fs.mkdirSync(evilDir, { recursive: true });
     const evilFile = path.join(evilDir, "evil.h");
@@ -210,9 +210,69 @@ describe("IncludeResolver path boundary validation", () => {
   });
 });
 
+describe("extractIncludes", () => {
+  const pathsIn = (source: string): string[] =>
+    new IncludeResolver().extractIncludes(source).map((each) => each.path);
+
+  it("reads quoted and angle includes with their line numbers", () => {
+    const includes = new IncludeResolver().extractIncludes(
+      ['#include "driver.cnx"', "", "#include <Arduino.h>"].join("\n"),
+    );
+
+    expect(includes).toEqual([
+      { path: "driver.cnx", isSystem: false, line: 1 },
+      { path: "Arduino.h", isSystem: true, line: 3 },
+    ]);
+  });
+
+  it.each([
+    ["a line comment", '// #include "driver.cnx"'],
+    ["an indented line comment", '    // #include "driver.cnx"'],
+    ["a block comment on one line", '/* #include "driver.cnx" */'],
+    ["a block comment over several lines", '/*\n#include "driver.cnx"\n*/'],
+    ["a comment after code", 'u8 a; // #include "driver.cnx"'],
+  ])("leaves out an include inside %s", (_label, source) => {
+    expect(pathsIn(source)).toEqual([]);
+  });
+
+  it.each([
+    ["a comment after it", '#include "driver.cnx" // the motor driver'],
+    [
+      "a block comment before it on the line",
+      '/* motor */ #include "driver.cnx"',
+    ],
+    [
+      "a block comment that closed on the line above",
+      '/* motor\n*/\n#include "driver.cnx"',
+    ],
+    [
+      "a line comment that holds a block opener above it",
+      '// see /* here\n#include "driver.cnx"',
+    ],
+    [
+      "a string that holds a block opener above it",
+      'string<8> s <- "/*";\n#include "driver.cnx"',
+    ],
+  ])("keeps an include with %s", (_label, source) => {
+    expect(pathsIn(source)).toEqual(["driver.cnx"]);
+  });
+
+  it("keeps a path that holds two slashes", () => {
+    expect(pathsIn("#include <sys//types.h>")).toEqual(["sys//types.h"]);
+  });
+
+  it("gives the line of an include that follows a block comment", () => {
+    const [include] = new IncludeResolver().extractIncludes(
+      '/*\n#include "old.cnx"\n*/\n#include "driver.cnx"',
+    );
+
+    expect(include).toEqual({ path: "driver.cnx", isSystem: false, line: 4 });
+  });
+});
+
 describe("path boundary validation concept", () => {
   it("detects path traversal beyond workspace root", () => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cnext-test-"));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cnx-test-"));
     const srcDir = path.join(tmpDir, "src");
     fs.mkdirSync(srcDir, { recursive: true });
 
@@ -224,7 +284,7 @@ describe("path boundary validation concept", () => {
   });
 
   it("normal relative includes stay within workspace", () => {
-    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cnext-test-"));
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "cnx-test-"));
     const srcDir = path.join(tmpDir, "src");
     const includeDir = path.join(tmpDir, "include");
     fs.mkdirSync(srcDir, { recursive: true });

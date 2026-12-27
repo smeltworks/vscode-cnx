@@ -38,6 +38,8 @@ export function getAccessDescription(access: string): string {
       return "write-only";
     case "w1c":
       return "write-1-to-clear";
+    case "w0c":
+      return "write-0-to-clear";
     case "w1s":
       return "write-1-to-set";
     default:

@@ -277,6 +277,134 @@ describe("SymbolResolver", () => {
   // resolveAtPosition — cross-file
   // ============================================================================
 
+  describe("resolveAtPosition — a type declared in a scope", () => {
+    const SOURCE = [
+      "scope Motor {",
+      "  public enum State { IDLE, RUN }",
+      "  public struct Config { u32 speed; }",
+      "  private mut State current <- State.IDLE;",
+      "  public void start() {",
+      "    current <- State.RUN;",
+      "  }",
+      "}",
+      "Motor.Config settings <- {speed: 10};",
+      "u32 speedOf(Motor.State state) {",
+      "  return (state = Motor.State.RUN) ? settings.speed : 0;",
+      "}",
+    ];
+    // As cnx 0.5.0's parseSymbols sends them
+    const SYMBOLS: ISymbolInfo[] = [
+      {
+        name: "Motor",
+        line: 1,
+        fullName: "Motor",
+        kind: "namespace",
+        id: "Motor",
+      },
+      {
+        name: "State",
+        line: 2,
+        fullName: "Motor__State",
+        kind: "enum",
+        parent: "Motor",
+        id: "Motor.State",
+        parentId: "Motor",
+      },
+      {
+        name: "RUN",
+        line: 2,
+        fullName: "Motor__State__RUN",
+        kind: "enumMember",
+        parent: "Motor__State",
+        id: "Motor.State.RUN",
+        parentId: "Motor.State",
+      },
+      {
+        name: "Config",
+        line: 3,
+        fullName: "Motor__Config",
+        kind: "struct",
+        parent: "Motor",
+        id: "Motor.Config",
+        parentId: "Motor",
+      },
+      {
+        name: "speed",
+        line: 3,
+        fullName: "Motor__Config.speed",
+        kind: "field",
+        type: "u32",
+        parent: "Motor__Config",
+        id: "Motor.Config.speed",
+        parentId: "Motor.Config",
+      },
+      {
+        name: "current",
+        line: 4,
+        fullName: "Motor__current",
+        kind: "variable",
+        type: "Motor__State",
+        parent: "Motor",
+        id: "Motor.current",
+        parentId: "Motor",
+      },
+      {
+        name: "settings",
+        line: 9,
+        fullName: "settings",
+        kind: "variable",
+        type: "Motor__Config",
+        id: "settings",
+      },
+    ];
+
+    /** The id of what `name` resolves to, where it follows `before` */
+    const idAt = (before: string, name: string): string | undefined => {
+      const line = SOURCE.findIndex((text) => text.includes(before + name));
+      const startCharacter =
+        SOURCE[line].indexOf(before + name) + before.length;
+      return new SymbolResolver(null).resolveAtPosition(
+        SOURCE[line],
+        name,
+        { startCharacter },
+        SOURCE.join("\n"),
+        line,
+        SYMBOLS,
+        Uri.file("/test/motor.cnx"),
+      )?.id;
+    };
+
+    it.each([
+      ["a member of a type named from inside its scope", "State.", "RUN"],
+      ["a member of a type named in full", "Motor.State.", "RUN"],
+    ])("resolves %s", (_name, before, name) => {
+      expect(idAt(before, name)).toBe("Motor.State.RUN");
+    });
+
+    it("resolves a field through its variable's scoped type", () => {
+      expect(idAt("settings.", "speed")).toBe("Motor.Config.speed");
+    });
+
+    it("resolves the type itself after its scope's name", () => {
+      expect(idAt("(Motor.", "State")).toBe("Motor.State");
+    });
+
+    it("resolves nothing after a name it does not know", () => {
+      expect(idAt("(state = Motor.State.", "RUN")).toBe("Motor.State.RUN");
+      expect(
+        new SymbolResolver(null).resolveAtPosition(
+          "  wheel.RUN;",
+          "RUN",
+          { startCharacter: 8 },
+          SOURCE.join("\n"),
+          9,
+          SYMBOLS,
+          Uri.file("/test/motor.cnx"),
+        ),
+      ).toBeUndefined();
+    });
+  });
+
   describe("resolveAtPosition — cross-file", () => {
     it("falls back to workspace for unknown symbol", () => {
       const workspaceSymbol = makeSymbol({
@@ -486,7 +614,7 @@ describe("SymbolResolver", () => {
         }),
         makeSymbol({
           name: "GPIO7",
-          fullName: "Teensy4_GPIO7",
+          fullName: "Teensy4__GPIO7",
           kind: "register",
           parent: "Teensy4",
           line: 2,
@@ -504,8 +632,8 @@ describe("SymbolResolver", () => {
       );
 
       // "this" resolves to "Teensy4", then GPIO7 is a register under Teensy4
-      // resolveNextParent for registers uses underscore concatenation: "Teensy4_GPIO7"
-      expect(result).toBe("Teensy4_GPIO7");
+      // resolveNextParent for registers joins with cnx's "__" separator: "Teensy4__GPIO7"
+      expect(result).toBe("Teensy4__GPIO7");
     });
 
     it("resolves deep chain: ['this', 'GPIO7', 'DataRegister'] using resolveNextParent", () => {
@@ -529,16 +657,16 @@ describe("SymbolResolver", () => {
         }),
         makeSymbol({
           name: "GPIO7",
-          fullName: "Teensy4_GPIO7",
+          fullName: "Teensy4__GPIO7",
           kind: "register",
           parent: "Teensy4",
           line: 2,
         }),
         makeSymbol({
           name: "DataRegister",
-          fullName: "Teensy4_GPIO7_DataRegister",
+          fullName: "Teensy4__GPIO7__DataRegister",
           kind: "register",
-          parent: "Teensy4_GPIO7",
+          parent: "Teensy4__GPIO7",
           line: 3,
         }),
       ];
@@ -553,7 +681,195 @@ describe("SymbolResolver", () => {
         Uri.file("/test/file.cnx"),
       );
 
-      expect(result).toBe("Teensy4_GPIO7_DataRegister");
+      expect(result).toBe("Teensy4__GPIO7__DataRegister");
+    });
+
+    describe("a variable declared in another file", () => {
+      const otherFile = "/project/other.cnx";
+      const gearbox: ISymbolInfo[] = [
+        makeSymbol({
+          name: "Gearbox",
+          fullName: "Gearbox",
+          kind: "struct",
+          sourceFile: otherFile,
+        }),
+        makeSymbol({
+          name: "gearbox",
+          fullName: "gearbox",
+          kind: "variable",
+          type: "Gearbox",
+          sourceFile: otherFile,
+        }),
+      ];
+      const walk = (index: WorkspaceIndex): string | null =>
+        new SymbolResolver(index).resolveChain(
+          ["gearbox"],
+          "",
+          0,
+          [],
+          Uri.file("/project/main.cnx"),
+        );
+
+      it("is walked to its type when the document includes that file", () => {
+        const index = makeMockWorkspaceIndex({
+          getAllSymbols: () => gearbox,
+          getIncludedSymbols: () => gearbox,
+        });
+
+        expect(walk(index)).toBe("Gearbox");
+      });
+
+      it("is not walked when the document does not include that file", () => {
+        const index = makeMockWorkspaceIndex({
+          getAllSymbols: () => gearbox,
+          getIncludedSymbols: () => [],
+        });
+
+        expect(walk(index)).toBe("gearbox");
+      });
+    });
+
+    it("does not take a chain's first name from a scope the cursor is not in", () => {
+      // `point` is a local of main(), which the server does not report.
+      // Display.point is another scope's member and must not stand in for it.
+      const source = [
+        "scope Display {",
+        "  Status point;",
+        "}",
+        "void main() {",
+        "  point.detail.level;",
+        "}",
+      ].join("\n");
+      const localSymbols: ISymbolInfo[] = [
+        makeSymbol({
+          name: "Status",
+          fullName: "Status",
+          id: "Status",
+          kind: "struct",
+        }),
+        makeSymbol({
+          name: "detail",
+          fullName: "Status.detail",
+          id: "Status.detail",
+          parentId: "Status",
+          parent: "Status",
+          kind: "field",
+          type: "Detail",
+        }),
+        makeSymbol({
+          name: "Detail",
+          fullName: "Detail",
+          id: "Detail",
+          kind: "struct",
+        }),
+        makeSymbol({
+          name: "level",
+          fullName: "Detail.level",
+          id: "Detail.level",
+          parentId: "Detail",
+          parent: "Detail",
+          kind: "field",
+          type: "u8",
+        }),
+        makeSymbol({
+          name: "Display",
+          fullName: "Display",
+          id: "Display",
+          kind: "namespace",
+        }),
+        makeSymbol({
+          name: "point",
+          fullName: "Display__point",
+          id: "Display.point",
+          parentId: "Display",
+          parent: "Display",
+          kind: "variable",
+          type: "Status",
+        }),
+      ];
+      const resolver = new SymbolResolver(null);
+      const uri = Uri.file("/test/file.cnx");
+
+      const parent = resolver.resolveChain(
+        ["point", "detail"],
+        source,
+        4,
+        localSymbols,
+        uri,
+      );
+
+      expect(parent).toBe("point__detail");
+    });
+
+    it("takes a chain's first name from the scope the cursor is in", () => {
+      const source = [
+        "scope Display {",
+        "  Status point;",
+        "  void show() {",
+        "    point.detail.level;",
+        "  }",
+        "}",
+      ].join("\n");
+      const localSymbols: ISymbolInfo[] = [
+        makeSymbol({
+          name: "Status",
+          fullName: "Status",
+          id: "Status",
+          kind: "struct",
+        }),
+        makeSymbol({
+          name: "detail",
+          fullName: "Status.detail",
+          id: "Status.detail",
+          parentId: "Status",
+          parent: "Status",
+          kind: "field",
+          type: "Detail",
+        }),
+        makeSymbol({
+          name: "Detail",
+          fullName: "Detail",
+          id: "Detail",
+          kind: "struct",
+        }),
+        makeSymbol({
+          name: "level",
+          fullName: "Detail.level",
+          id: "Detail.level",
+          parentId: "Detail",
+          parent: "Detail",
+          kind: "field",
+          type: "u8",
+        }),
+        makeSymbol({
+          name: "Display",
+          fullName: "Display",
+          id: "Display",
+          kind: "namespace",
+        }),
+        makeSymbol({
+          name: "point",
+          fullName: "Display__point",
+          id: "Display.point",
+          parentId: "Display",
+          parent: "Display",
+          kind: "variable",
+          type: "Status",
+        }),
+      ];
+      const resolver = new SymbolResolver(null);
+      const uri = Uri.file("/test/file.cnx");
+
+      const parent = resolver.resolveChain(
+        ["point", "detail"],
+        source,
+        3,
+        localSymbols,
+        uri,
+      );
+
+      // Display.point is a Status, whose detail is a Detail
+      expect(parent).toBe("Detail");
     });
 
     it("returns null for empty chain", () => {
@@ -610,7 +926,7 @@ describe("SymbolResolver", () => {
       );
 
       // When member isn't found, concatParentName is used: "Teensy4" + "UnknownReg"
-      expect(result).toBe("Teensy4_UnknownReg");
+      expect(result).toBe("Teensy4__UnknownReg");
     });
 
     it("resolves typed variable chain: ['current'] → type name for struct member lookup", () => {
@@ -709,7 +1025,7 @@ describe("SymbolResolver", () => {
       expect(result.map((s) => s.name).sort()).toEqual(["off", "on"]);
     });
 
-    it("merges local + workspace symbols", () => {
+    it("leaves out members declared in a file the document does not include", () => {
       const workspaceMembers: ISymbolInfo[] = [
         makeSymbol({
           name: "remoteMethod",
@@ -743,9 +1059,7 @@ describe("SymbolResolver", () => {
         Uri.file("/test/file.cnx"),
       );
 
-      expect(result).toHaveLength(2);
-      const names = result.map((s) => s.name).sort();
-      expect(names).toEqual(["localMethod", "remoteMethod"]);
+      expect(result.map((s) => s.name)).toEqual(["localMethod"]);
     });
 
     it("returns empty array when no matches", () => {
@@ -784,7 +1098,7 @@ describe("SymbolResolver", () => {
       expect(result[0].name).toBe("includedFn");
     });
 
-    it("deduplicates symbols that appear in both local and workspace", () => {
+    it("deduplicates symbols that appear in both the document and an include", () => {
       const sharedSymbol = makeSymbol({
         name: "toggle",
         fullName: "LED_toggle",
@@ -793,18 +1107,17 @@ describe("SymbolResolver", () => {
         line: 5,
       });
 
-      const workspaceVersion = makeSymbol({
+      const includedVersion = makeSymbol({
         name: "toggle",
         fullName: "LED_toggle",
         kind: "function",
         parent: "LED",
         line: 5,
-        sourceFile: "/test/file.cnx",
+        sourceFile: "/test/led.cnx",
       });
 
       const mockWI = makeMockWorkspaceIndex({
-        getAllSymbols: vi.fn().mockReturnValue([workspaceVersion]),
-        getIncludedSymbols: vi.fn().mockReturnValue([]),
+        getIncludedSymbols: vi.fn().mockReturnValue([includedVersion]),
       });
       const resolver = new SymbolResolver(mockWI);
 

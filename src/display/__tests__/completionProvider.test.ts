@@ -1,22 +1,24 @@
 import { describe, it, expect } from "vitest";
 import * as fs from "node:fs";
 import * as vscode from "vscode";
-import CNextCompletionProvider, {
+import CnxCompletionProvider, {
   mapToCompletionKind,
   type TSymbolKind,
 } from "../CompletionProvider";
-import type { ISymbolInfo } from "../../server/CNextServerClient";
+import type { ISymbolInfo } from "../../server/CnxServerClient";
 import WorkspaceIndex from "../../state/WorkspaceIndex";
 import SymbolResolver from "../../state/SymbolResolver";
 
-describe("CNextCompletionProvider", () => {
+const editor = vscode as unknown as typeof import("../../__mocks__/vscode");
+
+describe("CnxCompletionProvider", () => {
   it("should not write debug files to /tmp", () => {
     const source = fs.readFileSync(
       new URL("../CompletionProvider.ts", import.meta.url),
       "utf-8",
     );
-    expect(source).not.toContain("/tmp/cnext-completions.txt");
-    expect(source).not.toContain("/tmp/cnext-workspace-symbols.txt");
+    expect(source).not.toContain("/tmp/cnx-completions.txt");
+    expect(source).not.toContain("/tmp/cnx-workspace-symbols.txt");
   });
 });
 
@@ -114,7 +116,7 @@ describe("mapToCompletionKind", () => {
 
 // Helper to access private getMemberCompletions
 function callGetMemberCompletions(
-  provider: CNextCompletionProvider,
+  provider: CnxCompletionProvider,
   symbols: ISymbolInfo[],
   chain: string[],
   currentScope: string | null,
@@ -140,7 +142,7 @@ function names(items: vscode.CompletionItem[]): string[] {
 
 // Helper to access private filterCompletionsByPrefix
 function callFilterCompletionsByPrefix(
-  provider: CNextCompletionProvider,
+  provider: CnxCompletionProvider,
   items: vscode.CompletionItem[] | undefined,
   prefix: string,
 ): vscode.CompletionItem[] {
@@ -156,7 +158,7 @@ function callFilterCompletionsByPrefix(
 
 // Helper to access private addWorkspaceSymbols
 function callAddWorkspaceSymbols(
-  provider: CNextCompletionProvider,
+  provider: CnxCompletionProvider,
   allItems: vscode.CompletionItem[],
   symbols: vscode.SymbolInformation[] | undefined,
   prefix: string,
@@ -174,7 +176,7 @@ function callAddWorkspaceSymbols(
 
 // Helper to access private addArduinoFallbacks
 function callAddArduinoFallbacks(
-  provider: CNextCompletionProvider,
+  provider: CnxCompletionProvider,
   allItems: vscode.CompletionItem[],
   prefix: string,
 ): void {
@@ -188,25 +190,9 @@ function callAddArduinoFallbacks(
   ).addArduinoFallbacks(allItems, prefix);
 }
 
-// Helper to access private getNamedMemberCompletions
-function callGetNamedMemberCompletions(
-  provider: CNextCompletionProvider,
-  symbols: ISymbolInfo[],
-  parentName: string,
-): vscode.CompletionItem[] {
-  return (
-    provider as unknown as {
-      getNamedMemberCompletions: (
-        symbols: ISymbolInfo[],
-        parentName: string,
-      ) => vscode.CompletionItem[];
-    }
-  ).getNamedMemberCompletions(symbols, parentName);
-}
-
 describe("filterCompletionsByPrefix", () => {
   const resolver = new SymbolResolver(null);
-  const provider = new CNextCompletionProvider(resolver);
+  const provider = new CnxCompletionProvider(resolver);
 
   it("filters items by prefix", () => {
     const items = [
@@ -240,7 +226,7 @@ describe("filterCompletionsByPrefix", () => {
 
 describe("addWorkspaceSymbols", () => {
   const resolver = new SymbolResolver(null);
-  const provider = new CNextCompletionProvider(resolver);
+  const provider = new CnxCompletionProvider(resolver);
 
   it("adds workspace symbols not already in the list", () => {
     const allItems: vscode.CompletionItem[] = [
@@ -282,7 +268,7 @@ describe("addWorkspaceSymbols", () => {
 
 describe("addArduinoFallbacks", () => {
   const resolver = new SymbolResolver(null);
-  const provider = new CNextCompletionProvider(resolver);
+  const provider = new CnxCompletionProvider(resolver);
 
   it("adds Arduino globals matching prefix", () => {
     const allItems: vscode.CompletionItem[] = [];
@@ -301,11 +287,11 @@ describe("addArduinoFallbacks", () => {
   });
 });
 
-describe("getNamedMemberCompletions — type resolution", () => {
+describe("a typed variable's members", () => {
   const resolver = new SymbolResolver(null);
-  const provider = new CNextCompletionProvider(resolver);
+  const provider = new CnxCompletionProvider(resolver);
 
-  it("resolves typed variable to struct members", () => {
+  it("come from its type, inside the scope that declares it", () => {
     const symbols: ISymbolInfo[] = [
       {
         name: "Sensor",
@@ -349,16 +335,30 @@ describe("getNamedMemberCompletions — type resolution", () => {
     ];
 
     // "current" is a typed variable — should resolve to TSensorValue members
-    const items = callGetNamedMemberCompletions(provider, symbols, "current");
-    const n = names(items);
-    expect(n).toContain("value");
-    expect(n).toContain("valid");
+    const inScope = callGetMemberCompletions(
+      provider,
+      symbols,
+      ["current"],
+      "Sensor",
+      null,
+    );
+    expect(names(inScope)).toEqual(["value", "valid"]);
+
+    // Outside Sensor the bare name is not Sensor's variable (ADR-057)
+    const outside = callGetMemberCompletions(
+      provider,
+      symbols,
+      ["current"],
+      null,
+      null,
+    );
+    expect(outside).toEqual([]);
   });
 });
 
 describe("getMemberCompletions", () => {
   const resolver = new SymbolResolver(null);
-  const provider = new CNextCompletionProvider(resolver);
+  const provider = new CnxCompletionProvider(resolver);
 
   const scopeSymbols: ISymbolInfo[] = [
     { name: "LED", fullName: "LED", id: "LED", kind: "namespace" },
@@ -653,7 +653,7 @@ describe("getMemberCompletions", () => {
 
       // Create provider with the workspaceIndex
       const resolverWithIndex = new SymbolResolver(index);
-      const providerWithIndex = new CNextCompletionProvider(
+      const providerWithIndex = new CnxCompletionProvider(
         resolverWithIndex,
         index,
       );
@@ -682,7 +682,7 @@ describe("getMemberCompletions", () => {
 // ADR-072: a register member's completions come from the block the cursor is
 // in -- a register body, one of its offset groups, or neither
 describe("register member completions", () => {
-  const MODIFIERS = ["rw", "ro", "wo", "w1c", "w1s"];
+  const MODIFIERS = ["rw", "ro", "wo", "w1c", "w0c", "w1s"];
 
   const itemsAt = async (
     content: string,
@@ -691,7 +691,7 @@ describe("register member completions", () => {
   ): Promise<vscode.CompletionItem[]> => {
     const document = vscode.createMockTextDocument({ content });
     const lines = content.split("\n");
-    const provider = new CNextCompletionProvider(
+    const provider = new CnxCompletionProvider(
       new SymbolResolver(workspaceIndex ?? null),
       workspaceIndex,
       {
@@ -898,5 +898,233 @@ describe("register member completions", () => {
     expect(await labelsAt("register R {\n    BASE + ")).not.toEqual(MODIFIERS);
     expect(await labelsAt("register R {\n    BASE + O")).not.toEqual(MODIFIERS);
     expect(await labelsAt("register R {\n    (BASE ")).not.toEqual(MODIFIERS);
+  });
+});
+
+describe("global keyword completions", () => {
+  // A blank line offers types only, so a word is under way
+  const labelsInFunction = async (): Promise<string[]> => {
+    const content = "void main() {\n    x";
+    const provider = new CnxCompletionProvider(
+      new SymbolResolver(null),
+      undefined,
+      {
+        debug: () => {},
+        serverClient: { parseSymbols: async () => ({ symbols: [] }) },
+      } as never,
+    );
+    const items = await provider.provideCompletionItems(
+      editor.createMockTextDocument({ content }) as never,
+      new vscode.Position(1, 5),
+      editor.createMockCancellationToken() as never,
+      editor.createMockCompletionContext() as never,
+    );
+    return items.map((item) => String(item.label));
+  };
+
+  it.each(["mut", "forever", "C_NULL"])("offers %s", async (word) => {
+    expect(await labelsInFunction()).toContain(word);
+  });
+
+  it.each(["sizeof", "const", "bitmap", "NULL"])(
+    "does not offer %s, which cnx rejects",
+    async (word) => {
+      expect(await labelsInFunction()).not.toContain(word);
+    },
+  );
+});
+
+// Issue #32: a name from an included file is offered only where it can be
+// written bare, by the rules of the language the file is in
+describe("plain completion of an included file's symbols", () => {
+  const DOCUMENT = "/project/main.cnx";
+
+  /** The items offered at `u32 x <- ` in a file with these includes */
+  const itemsWith = async (
+    includes: Record<string, { symbols: object[]; includes?: string[] }>,
+    directIncludes: string[],
+  ): Promise<vscode.CompletionItem[]> => {
+    WorkspaceIndex.getInstance().dispose();
+    const index = WorkspaceIndex.getInstance();
+    const internals = index as unknown as {
+      cache: { set: (...entry: unknown[]) => void };
+      headerCache: { set: (...entry: unknown[]) => void };
+      scanner: { includeDependencies: Map<string, string[]> };
+    };
+    for (const [file, { symbols, includes: nested }] of Object.entries(
+      includes,
+    )) {
+      const cache = file.endsWith(".cnx")
+        ? internals.cache
+        : internals.headerCache;
+      cache.set(
+        vscode.Uri.file(file),
+        symbols.map((symbol) => ({ ...symbol, sourceFile: file })),
+        Date.now(),
+        false,
+      );
+      internals.scanner.includeDependencies.set(file, nested ?? []);
+    }
+    internals.scanner.includeDependencies.set(DOCUMENT, directIncludes);
+
+    try {
+      const provider = new CnxCompletionProvider(
+        new SymbolResolver(index),
+        index,
+        {
+          debug: () => {},
+          serverClient: { parseSymbols: async () => ({ symbols: [] }) },
+        } as never,
+      );
+      const items = await provider.provideCompletionItems(
+        editor.createMockTextDocument({
+          content: "u32 x <- ",
+          uri: vscode.Uri.file(DOCUMENT),
+          fileName: DOCUMENT,
+        }) as never,
+        new vscode.Position(0, 9),
+        editor.createMockCancellationToken() as never,
+        editor.createMockCompletionContext() as never,
+      );
+      return items;
+    } finally {
+      index.dispose();
+    }
+  };
+
+  /** The labels offered at `u32 x <- ` in a file with these includes */
+  const labelsWith = async (
+    ...setup: Parameters<typeof itemsWith>
+  ): Promise<string[]> =>
+    (await itemsWith(...setup)).map((item) => String(item.label));
+
+  // What parseSymbols sends for
+  // `scope Motor { public u8 speed <- 0; public enum State { IDLE } }`
+  const motor = [
+    { name: "Motor", fullName: "Motor", id: "Motor", kind: "namespace" },
+    {
+      name: "speed",
+      fullName: "Motor__speed",
+      id: "Motor.speed",
+      parentId: "Motor",
+      parent: "Motor",
+      kind: "variable",
+    },
+    {
+      name: "State",
+      fullName: "Motor__State",
+      id: "Motor.State",
+      parentId: "Motor",
+      parent: "Motor",
+      kind: "enum",
+    },
+    {
+      name: "IDLE",
+      fullName: "Motor__State__IDLE",
+      id: "Motor.State.IDLE",
+      parentId: "Motor.State",
+      parent: "Motor__State",
+      kind: "enumMember",
+    },
+  ];
+
+  it("offers an included cnx scope, and not its member by a bare name", async () => {
+    const labels = await labelsWith(
+      { "/project/motor.cnx": { symbols: motor } },
+      ["/project/motor.cnx"],
+    );
+
+    expect(labels).toContain("Motor");
+    expect(labels).not.toContain("speed");
+    expect(labels).not.toContain("State");
+    expect(labels).not.toContain("IDLE");
+  });
+
+  it("does the same for a file reached through an include of an include", async () => {
+    const labels = await labelsWith(
+      {
+        "/project/middle.cnx": {
+          symbols: [],
+          includes: ["/project/motor.cnx"],
+        },
+        "/project/motor.cnx": { symbols: motor },
+      },
+      ["/project/middle.cnx"],
+    );
+
+    expect(labels).toContain("Motor");
+    expect(labels).not.toContain("speed");
+  });
+
+  // The index keeps a header symbol's `parent`, as parseCHeader sends it for
+  // `enum Mode { MODE_IDLE, MODE_RUN };`
+  it("offers a C header's enumerators by their bare names, as C does", async () => {
+    const labels = await labelsWith(
+      {
+        "/project/api.h": {
+          symbols: [
+            { name: "Mode", fullName: "Mode", kind: "enum" },
+            {
+              name: "MODE_RUN",
+              fullName: "Mode.MODE_RUN",
+              kind: "enumMember",
+              parent: "Mode",
+            },
+          ],
+        },
+      },
+      ["/project/api.h"],
+    );
+
+    expect(labels).toContain("MODE_RUN");
+  });
+
+  // parseCHeader sends `typedef struct { int a; } Pair;` as a struct and a
+  // type, and `typedef struct Node Node; struct Node { int value; };` as a
+  // struct, a type and a struct
+  it("offers a C header's typedef'd struct once", async () => {
+    const labels = await labelsWith(
+      {
+        "/project/api.h": {
+          symbols: [
+            { name: "Pair", fullName: "Pair", kind: "struct" },
+            { name: "Pair", fullName: "Pair", kind: "type" },
+            { name: "Node", fullName: "Node", kind: "struct" },
+            { name: "Node", fullName: "Node", kind: "type" },
+            { name: "Node", fullName: "Node", kind: "struct" },
+          ],
+        },
+      },
+      ["/project/api.h"],
+    );
+
+    expect(labels.filter((label) => label === "Pair")).toEqual(["Pair"]);
+    expect(labels.filter((label) => label === "Node")).toEqual(["Node"]);
+  });
+
+  // C keeps struct tags apart from other names: `struct stat` and `stat()`.
+  // parseCHeader sends `struct status { int code; }; int status(void);` so
+  it("offers a C header's function that shares its name with a struct", async () => {
+    const items = await itemsWith(
+      {
+        "/project/api.h": {
+          symbols: [
+            { name: "status", fullName: "status", kind: "struct" },
+            {
+              name: "status",
+              fullName: "status",
+              kind: "function",
+              type: "int",
+            },
+          ],
+        },
+      },
+      ["/project/api.h"],
+    );
+
+    const inserted = items
+      .filter((item) => item.label === "status")
+      .map((item) => item.insertText ?? item.label);
+    expect(inserted).toEqual(["status", "status()"]);
   });
 });

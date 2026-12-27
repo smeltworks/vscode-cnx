@@ -78,6 +78,10 @@ describe("getAccessDescription", () => {
     expect(getAccessDescription("wo")).toBe("write-only");
   });
 
+  it("returns write-0-to-clear for w0c", () => {
+    expect(getAccessDescription("w0c")).toBe("write-0-to-clear");
+  });
+
   it("returns write-1-to-clear for w1c", () => {
     expect(getAccessDescription("w1c")).toBe("write-1-to-clear");
   });

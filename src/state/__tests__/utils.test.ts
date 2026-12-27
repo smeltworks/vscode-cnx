@@ -4,6 +4,7 @@ import { extractTrailingWord } from "../utils";
 import { extractStructFields } from "../utils";
 import { parseMemberAccessChain } from "../utils";
 import { stripComments } from "../utils";
+import { blankComments } from "../utils";
 import { isCommentLine } from "../utils";
 import { countBraceChange } from "../utils";
 import { trackBraces } from "../utils";
@@ -33,6 +34,49 @@ describe("stripComments", () => {
 
   it("leaves code without comments unchanged", () => {
     expect(stripComments("int x = 5;")).toBe("int x = 5;");
+  });
+});
+
+describe("blankComments", () => {
+  it.each([
+    ["a line comment", "u8 a; // note\nu8 b;", "u8 a;        \nu8 b;"],
+    ["a block comment", "u8 /* width */ a;", "u8             a;"],
+    [
+      "a block comment over several lines",
+      "u8 a; /* one\ntwo\nthree */ u8 b;",
+      "u8 a;       \n   \n         u8 b;",
+    ],
+    [
+      "a block comment that never closes",
+      "u8 a; /* open\nu8 b;",
+      "u8 a;        \n     ",
+    ],
+    [
+      "a block opener inside a line comment",
+      "// see /* here\nu8 a;",
+      "              \nu8 a;",
+    ],
+    [
+      "a line comment inside a block comment",
+      "/* a // b */ u8 a;",
+      "             u8 a;",
+    ],
+  ])("blanks %s and keeps every position", (_label, source, expected) => {
+    expect(blankComments(source)).toBe(expected);
+  });
+
+  it.each([
+    ["a string", 'string<8> s <- "/* no */ // no";'],
+    ["a string with an escaped quote", 'string<8> s <- "\\"// no";'],
+    ["a character", "u8 slash <- '/'; u8 star <- '*';"],
+    ["a quote character", "u8 quote <- '\"'; u8 next <- 1;"],
+    ["a string that never closes", 'string<8> s <- "open\nu8 a;'],
+  ])("leaves %s as it is", (_label, source) => {
+    expect(blankComments(source)).toBe(source);
+  });
+
+  it("blanks a comment after a string on the same line", () => {
+    expect(blankComments('log("a//b"); // note')).toBe('log("a//b");        ');
   });
 });
 
@@ -234,9 +278,9 @@ describe("findSymbolWithFallback", () => {
 // ============================================================================
 
 describe("concatParentName", () => {
-  it("concatenates parent and member with underscore", () => {
-    expect(concatParentName("LED", "toggle")).toBe("LED_toggle");
-    expect(concatParentName("Scope_Sub", "method")).toBe("Scope_Sub_method");
+  it("joins parent and member with two underscores (ADR-063)", () => {
+    expect(concatParentName("LED", "toggle")).toBe("LED__toggle");
+    expect(concatParentName("Scope__Sub", "method")).toBe("Scope__Sub__method");
   });
 
   it("returns just member when parent is empty", () => {
@@ -246,7 +290,7 @@ describe("concatParentName", () => {
 
 describe("buildQualifiedName", () => {
   it("builds qualified name with parent", () => {
-    expect(buildQualifiedName("LED", "toggle")).toBe("LED_toggle");
+    expect(buildQualifiedName("LED", "toggle")).toBe("LED__toggle");
   });
 
   it("returns just name when parent is undefined", () => {
@@ -280,7 +324,28 @@ describe("resolveChainStart", () => {
 });
 
 describe("resolveNextParent", () => {
-  it("uses underscore concatenation for registers", () => {
+  it("uses the id of a scope's register, which its members name as their parentId", () => {
+    // As cnx 0.5.0 reports `scope Motor { Timer TIM2(0x40000000); }`
+    const register: IMinimalSymbol = {
+      name: "TIM2",
+      fullName: "Motor__TIM2",
+      id: "Motor.TIM2",
+      parentId: "Motor",
+      kind: "register",
+    };
+    const member: IMinimalSymbol = {
+      name: "COUNT",
+      fullName: "Motor__TIM2.COUNT",
+      id: "Motor.TIM2.COUNT",
+      parentId: "Motor.TIM2",
+      kind: "registerMember",
+    };
+    expect(
+      resolveNextParent(register, "Motor", "TIM2", "Motor", [register, member]),
+    ).toBe("Motor.TIM2");
+  });
+
+  it("joins with the scope separator for registers", () => {
     const symbol: IMinimalSymbol = {
       name: "GPIO",
       fullName: "GPIO",
@@ -288,11 +353,11 @@ describe("resolveNextParent", () => {
       kind: "register",
     };
     expect(resolveNextParent(symbol, "Scope", "GPIO", null, [])).toBe(
-      "Scope_GPIO",
+      "Scope__GPIO",
     );
   });
 
-  it("uses underscore concatenation for namespaces", () => {
+  it("joins with the scope separator for namespaces", () => {
     const symbol: IMinimalSymbol = {
       name: "Sub",
       fullName: "Sub",
@@ -300,11 +365,11 @@ describe("resolveNextParent", () => {
       kind: "namespace",
     };
     expect(resolveNextParent(symbol, "Parent", "Sub", null, [])).toBe(
-      "Parent_Sub",
+      "Parent__Sub",
     );
   });
 
-  it("uses underscore concatenation when no type", () => {
+  it("joins with the scope separator when no type", () => {
     const symbol: IMinimalSymbol = {
       name: "field",
       fullName: "field",
@@ -312,7 +377,7 @@ describe("resolveNextParent", () => {
       kind: "field",
     };
     expect(resolveNextParent(symbol, "Struct", "field", null, [])).toBe(
-      "Struct_field",
+      "Struct__field",
     );
   });
 
@@ -395,8 +460,31 @@ describe("resolveNextParent", () => {
       type: "UnknownType",
     };
     expect(resolveNextParent(symbol, "reg", "pins", "Scope", [])).toBe(
-      "Scope_UnknownType",
+      "Scope__UnknownType",
     );
+  });
+
+  it("names the type itself when only its members are known", () => {
+    // A struct's fields read from the source text, with no symbol for the struct
+    const symbol: IMinimalSymbol = {
+      name: "current",
+      fullName: "Sensor__current",
+      id: "Sensor.current",
+      parentId: "Sensor",
+      kind: "variable",
+      type: "TSensorValue",
+    };
+    const field: IMinimalSymbol = {
+      name: "value",
+      fullName: "TSensorValue.value",
+      parentId: "TSensorValue",
+      kind: "field",
+      type: "f32",
+    };
+
+    expect(
+      resolveNextParent(symbol, "Sensor", "current", "Sensor", [symbol, field]),
+    ).toBe("TSensorValue");
   });
 });
 
@@ -555,7 +643,7 @@ describe("extractStructFields", () => {
     expect(value!.type).toBe("f32");
     expect(value!.parent).toBe("TSensorValue");
     expect(value!.kind).toBe("field");
-    expect(value!.fullName).toBe("TSensorValue_value");
+    expect(value!.fullName).toBe("TSensorValue.value");
 
     const hw = fields.find((f) => f.name === "hasHardware");
     expect(hw).toBeDefined();

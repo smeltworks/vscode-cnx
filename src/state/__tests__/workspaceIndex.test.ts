@@ -201,6 +201,85 @@ describe("WorkspaceIndex", () => {
       const result = index.getIncludedSymbols(mainUri);
       expect(result).toHaveLength(0);
     });
+
+    describe("includes of includes", () => {
+      const fileSymbol = (name: string, file: string): ISymbolInfo =>
+        makeSymbol({ name, kind: "scope", sourceFile: file });
+
+      /** Put one scope, named as given, in each file and set who includes whom */
+      const indexFiles = (
+        files: Record<string, { declares: string; includes: string[] }>,
+      ): void => {
+        const internals = getInternals(index);
+        for (const [file, { declares, includes }] of Object.entries(files)) {
+          internals.cache.set(
+            vscode.Uri.file(file),
+            [fileSymbol(declares, file)],
+            Date.now(),
+            false,
+          );
+          internals.includeDependencies.set(file, includes);
+        }
+      };
+
+      const includedNames = (file: string): string[] =>
+        index.getIncludedSymbols(vscode.Uri.file(file)).map((s) => s.name);
+
+      it("follows an include of an include", () => {
+        indexFiles({
+          "/project/top.cnx": {
+            declares: "Top",
+            includes: ["/project/middle.cnx"],
+          },
+          "/project/middle.cnx": {
+            declares: "Middle",
+            includes: ["/project/leaf.cnx"],
+          },
+          "/project/leaf.cnx": { declares: "Leaf", includes: [] },
+        });
+
+        expect(includedNames("/project/top.cnx")).toEqual(["Middle", "Leaf"]);
+      });
+
+      it("returns a file reached by two paths once", () => {
+        indexFiles({
+          "/project/top.cnx": {
+            declares: "Top",
+            includes: ["/project/left.cnx", "/project/right.cnx"],
+          },
+          "/project/left.cnx": {
+            declares: "Left",
+            includes: ["/project/shared.cnx"],
+          },
+          "/project/right.cnx": {
+            declares: "Right",
+            includes: ["/project/shared.cnx"],
+          },
+          "/project/shared.cnx": { declares: "Shared", includes: [] },
+        });
+
+        expect(includedNames("/project/top.cnx")).toEqual([
+          "Left",
+          "Shared",
+          "Right",
+        ]);
+      });
+
+      it("never returns the file's own saved symbols through a circular include", () => {
+        indexFiles({
+          "/project/first.cnx": {
+            declares: "First",
+            includes: ["/project/second.cnx"],
+          },
+          "/project/second.cnx": {
+            declares: "Second",
+            includes: ["/project/first.cnx"],
+          },
+        });
+
+        expect(includedNames("/project/first.cnx")).toEqual(["Second"]);
+      });
+    });
   });
 
   describe("onFileDeleted", () => {

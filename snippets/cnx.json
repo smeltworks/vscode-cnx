@@ -1,0 +1,256 @@
+{
+  "Scope": {
+    "prefix": "scope",
+    "body": [
+      "scope ${1:Name} {",
+      "\tprivate ${2:u32} ${3:value} <- ${4:0};",
+      "",
+      "\tvoid ${5:functionName}() {",
+      "\t\t$0",
+      "\t}",
+      "}"
+    ],
+    "description": "Scope: a singleton module; its functions are public, its variables private"
+  },
+  "Scope Simple": {
+    "prefix": "scopep",
+    "body": [
+      "scope ${1:Name} {",
+      "\tpublic ${2:void} ${3:functionName}() {",
+      "\t\t$0",
+      "\t}",
+      "}"
+    ],
+    "description": "Scope with one public function"
+  },
+  "Register": {
+    "prefix": "register",
+    "body": [
+      "register ${1:Name} {",
+      "\t${2:0x00} ${3|rw,ro,wo,w1c,w0c,w1s|} ${4:u32} ${5:field},",
+      "\t$0",
+      "}",
+      "",
+      "${1:Name} ${6:INSTANCE}(${7:0x00000000});"
+    ],
+    "description": "Register type and a fixed-address instance (ADR-072)"
+  },
+  "Register Member": {
+    "prefix": "regmem",
+    "body": "${1:0x00} ${2|rw,ro,wo,w1c,w0c,w1s|} ${3:u32} ${4:field},",
+    "description": "Register member with access modifier"
+  },
+  "Struct": {
+    "prefix": "struct",
+    "body": ["struct ${1:Name} {", "\t${2:u32} ${3:field};", "\t$0", "}"],
+    "description": "Struct definition"
+  },
+  "Enum": {
+    "prefix": "enum",
+    "body": [
+      "enum ${1:Name} {",
+      "\t${2:FIRST},",
+      "\t${3:SECOND},",
+      "\t$0",
+      "}"
+    ],
+    "description": "Type-safe enumeration"
+  },
+  "Bitmap 8": {
+    "prefix": "bitmap",
+    "body": [
+      "bitmap8 ${1:Name} {",
+      "\t${2:flag},",
+      "\t${3:reserved}[${4:7}],",
+      "\t$0",
+      "}"
+    ],
+    "description": "8-bit bitmap; the field widths must add up to 8"
+  },
+  "Bitmap 16": {
+    "prefix": "bitmap",
+    "body": [
+      "bitmap16 ${1:Name} {",
+      "\t${2:flag},",
+      "\t${3:reserved}[${4:15}],",
+      "\t$0",
+      "}"
+    ],
+    "description": "16-bit bitmap; the field widths must add up to 16"
+  },
+  "Bitmap 24": {
+    "prefix": "bitmap",
+    "body": [
+      "bitmap24 ${1:Name} {",
+      "\t${2:flag},",
+      "\t${3:reserved}[${4:23}],",
+      "\t$0",
+      "}"
+    ],
+    "description": "24-bit bitmap; the field widths must add up to 24"
+  },
+  "Bitmap 32": {
+    "prefix": "bitmap",
+    "body": [
+      "bitmap32 ${1:Name} {",
+      "\t${2:flag},",
+      "\t${3:reserved}[${4:31}],",
+      "\t$0",
+      "}"
+    ],
+    "description": "32-bit bitmap; the field widths must add up to 32"
+  },
+  "Function": {
+    "prefix": "fn",
+    "body": ["${1:void} ${2:functionName}(${3}) {", "\t$0", "}"],
+    "description": "Function definition"
+  },
+  "Public Function": {
+    "prefix": "pfn",
+    "body": ["public ${1:void} ${2:functionName}(${3}) {", "\t$0", "}"],
+    "description": "Public function definition (inside scope)"
+  },
+  "Main Function": {
+    "prefix": "main",
+    "body": ["void main() {", "\t$0", "}"],
+    "description": "Main entry point"
+  },
+  "Main with Return": {
+    "prefix": "mainret",
+    "body": ["u32 main() {", "\t$0", "\treturn 0;", "}"],
+    "description": "Main entry point with return value"
+  },
+  "For Loop": {
+    "prefix": "for",
+    "body": [
+      "for (mut ${1:u32} ${2:i} <- ${3:0}; ${2:i} < ${4:count}; ${2:i} +<- 1) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "For loop; the counter is `mut` and steps with `+<-`"
+  },
+  "For Range": {
+    "prefix": "forr",
+    "body": [
+      "for (mut u32 ${1:i} <- 0; ${1:i} < ${2:array}.type_element_count; ${1:i} +<- 1) {",
+      "\t$0",
+      "}"
+    ],
+    "description": "For loop over every element of an array"
+  },
+  "While Loop": {
+    "prefix": "while",
+    "body": ["while (${1:condition}) {", "\t$0", "}"],
+    "description": "While loop; the condition is a comparison"
+  },
+  "Do-While Loop": {
+    "prefix": "dowhile",
+    "body": ["do {", "\t$0", "} while (${1:condition});"],
+    "description": "Do-while loop (executes at least once); the condition is a comparison"
+  },
+  "Forever Loop": {
+    "prefix": "forever",
+    "body": ["forever {", "\t$0", "}"],
+    "description": "Infinite loop (ADR-113)"
+  },
+  "If": {
+    "prefix": "if",
+    "body": ["if (${1:condition}) {", "\t$0", "}"],
+    "description": "If statement; the condition is a comparison"
+  },
+  "If-Else": {
+    "prefix": "ife",
+    "body": ["if (${1:condition}) {", "\t$2", "} else {", "\t$0", "}"],
+    "description": "If-else statement"
+  },
+  "If-Else If-Else": {
+    "prefix": "ifei",
+    "body": [
+      "if (${1:condition1}) {",
+      "\t$2",
+      "} else if (${3:condition2}) {",
+      "\t$4",
+      "} else {",
+      "\t$0",
+      "}"
+    ],
+    "description": "If-else if-else statement"
+  },
+  "Switch": {
+    "prefix": "switch",
+    "body": [
+      "switch (${1:value}) {",
+      "\tcase ${2:0} {",
+      "\t\t$3",
+      "\t}",
+      "\tcase ${4:1} {",
+      "\t\t$5",
+      "\t}",
+      "\tdefault {",
+      "\t\t$0",
+      "\t}",
+      "}"
+    ],
+    "description": "Switch statement: a braced block per case, no fallthrough (ADR-025)"
+  },
+  "Switch Case": {
+    "prefix": "case",
+    "body": ["case ${1:value} {", "\t$0", "}"],
+    "description": "Switch case with its braced block"
+  },
+  "Variable": {
+    "prefix": "var",
+    "body": "${1:u32} ${2:name} <- ${3:0};",
+    "description": "Read-only variable; cnx has no `const` because this is the default (ADR-071)"
+  },
+  "Mutable Variable": {
+    "prefix": "mut",
+    "body": "mut ${1:u32} ${2:name} <- ${3:0};",
+    "description": "Variable that is written after its declaration (ADR-071)"
+  },
+  "Array": {
+    "prefix": "arr",
+    "body": "${1:u32}[${2:8}] ${3:name};",
+    "description": "Array declaration; the size goes before the name"
+  },
+  "Array Initialized": {
+    "prefix": "arri",
+    "body": "${1:u32}[] ${2:name} <- [${3:1, 2, 3}];",
+    "description": "Array sized by its initializer"
+  },
+  "Include Local": {
+    "prefix": "incl",
+    "body": "#include \"${1:filename}.h\"",
+    "description": "Include local header file"
+  },
+  "Include System": {
+    "prefix": "incs",
+    "body": "#include <${1:stdint}.h>",
+    "description": "Include system header file"
+  },
+  "ISR": {
+    "prefix": "isr",
+    "body": ["void ${1:interruptHandler}() {", "\t$0", "}"],
+    "description": "Interrupt handler: any `void name()` function is an ISR (ADR-040)"
+  },
+  "Ternary": {
+    "prefix": "tern",
+    "body": "(${1:condition}) ? ${2:trueValue} : ${3:falseValue}",
+    "description": "Ternary expression; the condition is a parenthesized comparison"
+  },
+  "Clamp Variable": {
+    "prefix": "clamp",
+    "body": "mut clamp ${1:u16} ${2:name} <- ${3:0};",
+    "description": "Variable with clamp overflow (saturates at min/max)"
+  },
+  "Wrap Variable": {
+    "prefix": "wrap",
+    "body": "mut wrap ${1:u32} ${2:name} <- ${3:0};",
+    "description": "Variable with wrap overflow (two's complement)"
+  },
+  "Target": {
+    "prefix": "target",
+    "body": "#pragma target ${1:host}",
+    "description": "Name the program's target; every program needs exactly one (ADR-049)"
+  }
+}

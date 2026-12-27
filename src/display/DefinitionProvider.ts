@@ -1,22 +1,22 @@
 import * as vscode from "vscode";
 import * as fs from "node:fs";
-import CNextExtensionContext from "../ExtensionContext";
+import CnxExtensionContext from "../ExtensionContext";
 import SymbolResolver, { IResolvedSymbol } from "../state/SymbolResolver";
 import { extractStructFields } from "../state/utils";
 import { ISymbolInfo } from "../state/types";
 import { getWordContext } from "./providerUtils";
 
 /**
- * C-Next Definition Provider
- * Provides "Go to Definition" support for C-Next source files
+ * cnx Definition Provider
+ * Provides "Go to Definition" support for cnx source files
  * Delegates all symbol resolution to SymbolResolver
  */
-export default class CNextDefinitionProvider
+export default class CnxDefinitionProvider
   implements vscode.DefinitionProvider
 {
   constructor(
     private readonly resolver: SymbolResolver,
-    private readonly extensionContext?: CNextExtensionContext,
+    private readonly extensionContext?: CnxExtensionContext,
   ) {}
 
   /**

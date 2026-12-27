@@ -1,15 +1,17 @@
 import { describe, it, expect, vi } from "vitest";
 import * as vscode from "vscode";
-import CNextHoverProvider from "../HoverProvider";
+import CnxHoverProvider from "../HoverProvider";
 import SymbolResolver from "../../state/SymbolResolver";
-import type CNextExtensionContext from "../../ExtensionContext";
+import type CnxExtensionContext from "../../ExtensionContext";
+
+const editor = vscode as unknown as typeof import("../../__mocks__/vscode");
 
 /**
  * Create a mock extension context with a parseSymbols stub
  */
 function createMockExtensionContext(
   parseSymbolsFn: (...args: unknown[]) => unknown,
-): CNextExtensionContext {
+): CnxExtensionContext {
   return {
     outputChannel: vscode.createMockOutputChannel("Test"),
     lastGoodOutputPath: new Map(),
@@ -19,10 +21,10 @@ function createMockExtensionContext(
     },
     debug: () => {},
     setServerClient: () => {},
-  } as unknown as CNextExtensionContext;
+  } as unknown as CnxExtensionContext;
 }
 
-describe("CNextHoverProvider", () => {
+describe("CnxHoverProvider", () => {
   describe("this. qualifier resolution", () => {
     it("resolves this.field to enclosing scope via ScopeTracker", async () => {
       // Source: scope LED with a "pin" field, cursor on "pin" in "this.pin"
@@ -72,7 +74,7 @@ describe("CNextHoverProvider", () => {
         symbols,
       }));
 
-      const provider = new CNextHoverProvider(
+      const provider = new CnxHoverProvider(
         new SymbolResolver(null),
         undefined,
         mockCtx,
@@ -95,6 +97,92 @@ describe("CNextHoverProvider", () => {
       expect(md.value).toContain("field");
       expect(md.value).toContain("pin");
       expect(md.value).toContain("u8");
+    });
+
+    it("shows a scope function by its cnx name, not its C name", async () => {
+      const source = ["scope Motor {", "  public void start() { }", "}"].join(
+        "\n",
+      );
+      // What cnx 0.5.0's parseSymbols sends for Motor.start
+      const symbols = [
+        { name: "Motor", fullName: "Motor", id: "Motor", kind: "namespace" },
+        {
+          name: "start",
+          fullName: "Motor__start",
+          id: "Motor.start",
+          parentId: "Motor",
+          kind: "function",
+          type: "void",
+          parent: "Motor",
+          signature: "void Motor__start()",
+          accessModifier: "public",
+          line: 2,
+        },
+      ];
+      const provider = new CnxHoverProvider(
+        new SymbolResolver(null),
+        undefined,
+        createMockExtensionContext(() => ({
+          success: true,
+          errors: [],
+          symbols,
+        })),
+      );
+
+      const hover = await provider.provideHover(
+        editor.createMockTextDocument({
+          content: source,
+          uri: editor.Uri.file("/test/motor.cnx"),
+          fileName: "/test/motor.cnx",
+        }) as never,
+        new vscode.Position(1, 15),
+        editor.createMockCancellationToken() as never,
+      );
+
+      const text = (hover!.contents as unknown as vscode.MarkdownString).value;
+      expect(text).toContain("void Motor.start()");
+      expect(text).not.toContain("Motor__start");
+    });
+
+    it("shows a scope function with a dot when the server sends no id", async () => {
+      const source = ["scope Motor {", "  public void start() { }", "}"].join(
+        "\n",
+      );
+      const symbols = [
+        { name: "Motor", fullName: "Motor", kind: "namespace" },
+        {
+          name: "start",
+          fullName: "Motor__start",
+          kind: "function",
+          type: "void",
+          parent: "Motor",
+          signature: "void Motor__start()",
+          line: 2,
+        },
+      ];
+      const provider = new CnxHoverProvider(
+        new SymbolResolver(null),
+        undefined,
+        createMockExtensionContext(() => ({
+          success: true,
+          errors: [],
+          symbols,
+        })),
+      );
+
+      const hover = await provider.provideHover(
+        editor.createMockTextDocument({
+          content: source,
+          uri: editor.Uri.file("/test/motor.cnx"),
+          fileName: "/test/motor.cnx",
+        }) as never,
+        new vscode.Position(1, 15),
+        editor.createMockCancellationToken() as never,
+      );
+
+      const text = (hover!.contents as unknown as vscode.MarkdownString).value;
+      expect(text).toContain("void Motor.start()");
+      expect(text).not.toContain("Motor__start");
     });
 
     it("does not resolve this.field when outside any scope", async () => {
@@ -128,7 +216,7 @@ describe("CNextHoverProvider", () => {
         symbols,
       }));
 
-      const provider = new CNextHoverProvider(
+      const provider = new CnxHoverProvider(
         new SymbolResolver(null),
         undefined,
         mockCtx,
@@ -170,7 +258,7 @@ describe("CNextHoverProvider", () => {
         symbols,
       }));
 
-      const provider = new CNextHoverProvider(
+      const provider = new CnxHoverProvider(
         new SymbolResolver(null),
         undefined,
         mockCtx,
@@ -194,8 +282,98 @@ describe("CNextHoverProvider", () => {
     });
   });
 
+  describe("register member hover", () => {
+    it("shows the member's type, access and register", async () => {
+      const source = ["register GPIO7 {", "    0x04 w1c u32 STATUS,", "}"].join(
+        "\n",
+      );
+      // As cnx 0.5.0's parseSymbols sends them, with the type that cnx
+      // issue 2485 is to add
+      const symbols = [
+        { name: "GPIO7", fullName: "GPIO7", id: "GPIO7", kind: "register" },
+        {
+          name: "STATUS",
+          fullName: "GPIO7.STATUS",
+          id: "GPIO7.STATUS",
+          parentId: "GPIO7",
+          parent: "GPIO7",
+          kind: "registerMember",
+          type: "u32",
+          accessModifier: "w1c",
+          line: 2,
+        },
+      ];
+      const provider = new CnxHoverProvider(
+        new SymbolResolver(null),
+        undefined,
+        createMockExtensionContext(() => ({
+          success: true,
+          errors: [],
+          symbols,
+        })),
+      );
+
+      const hover = await provider.provideHover(
+        editor.createMockTextDocument({
+          content: source,
+          uri: editor.Uri.file("/test/gpio.cnx"),
+          fileName: "/test/gpio.cnx",
+        }) as never,
+        new vscode.Position(1, 18),
+        editor.createMockCancellationToken() as never,
+      );
+
+      const text = (hover!.contents as unknown as vscode.MarkdownString).value;
+      expect(text).toContain("**register member** `GPIO7.STATUS`");
+      expect(text).toContain("u32 w1c");
+      expect(text).toContain("*Access:* write-1-to-clear");
+      expect(text).toContain("*Register:* GPIO7");
+    });
+  });
+
   describe("keyword hover", () => {
-    it("returns hover for C-Next keywords", async () => {
+    const keywordHover = async (source: string): Promise<string> => {
+      const provider = new CnxHoverProvider(
+        new SymbolResolver(null),
+        undefined,
+        createMockExtensionContext(() => ({
+          success: true,
+          errors: [],
+          symbols: [],
+        })),
+      );
+      const hover = await provider.provideHover(
+        editor.createMockTextDocument({
+          content: source,
+          uri: editor.Uri.file("/test/test.cnx"),
+          fileName: "/test/test.cnx",
+        }) as never,
+        new vscode.Position(0, 0),
+        editor.createMockCancellationToken() as never,
+      );
+      return hover
+        ? (hover.contents as unknown as vscode.MarkdownString).value
+        : "";
+    };
+
+    it.each([
+      ["mut u32 count <- 0;", "ADR-071"],
+      ["forever {", "ADR-113"],
+      ["w0c u32 SR,", "Write-0-to-clear"],
+      ["C_NULL", "null pointer"],
+    ])("explains the keyword that starts '%s'", async (source, text) => {
+      expect(await keywordHover(source)).toContain(text);
+    });
+
+    it.each([
+      ["sizeof(count)", "memory_byte_length"],
+      ["const u32 LIMIT <- 5;", "read-only by default"],
+      ["NULL", "C_NULL"],
+    ])("says what replaces the rejected word in '%s'", async (source, text) => {
+      expect(await keywordHover(source)).toContain(text);
+    });
+
+    it("returns hover for cnx keywords", async () => {
       const source = "scope LED {";
 
       const mockCtx = createMockExtensionContext(() => ({
@@ -204,7 +382,7 @@ describe("CNextHoverProvider", () => {
         symbols: [],
       }));
 
-      const provider = new CNextHoverProvider(
+      const provider = new CnxHoverProvider(
         new SymbolResolver(null),
         undefined,
         mockCtx,
@@ -238,7 +416,7 @@ describe("CNextHoverProvider", () => {
         symbols: [],
       }));
 
-      const provider = new CNextHoverProvider(
+      const provider = new CnxHoverProvider(
         new SymbolResolver(null),
         undefined,
         mockCtx,
@@ -273,7 +451,7 @@ describe("CNextHoverProvider", () => {
         symbols: [],
       }));
 
-      const provider = new CNextHoverProvider(
+      const provider = new CnxHoverProvider(
         new SymbolResolver(null),
         undefined,
         mockCtx,
@@ -305,7 +483,7 @@ describe("CNextHoverProvider", () => {
         symbols: [],
       }));
 
-      const provider = new CNextHoverProvider(
+      const provider = new CnxHoverProvider(
         new SymbolResolver(null),
         undefined,
         mockCtx,
@@ -330,7 +508,7 @@ describe("CNextHoverProvider", () => {
 
   describe("cancellation", () => {
     it("returns null when token is cancelled", async () => {
-      const provider = new CNextHoverProvider(new SymbolResolver(null));
+      const provider = new CnxHoverProvider(new SymbolResolver(null));
 
       const document = vscode.createMockTextDocument({
         content: "u32 x;",

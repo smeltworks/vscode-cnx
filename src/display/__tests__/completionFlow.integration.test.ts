@@ -16,17 +16,17 @@ import {
   completionNames,
   initializeWithFixtureDir,
 } from "../../__tests__/helpers";
-import CNextServerClient from "../../server/CNextServerClient";
-import type { ISymbolInfo } from "../../server/CNextServerClient";
+import CnxServerClient from "../../server/CnxServerClient";
+import type { ISymbolInfo } from "../../server/CnxServerClient";
 import WorkspaceIndex from "../../state/WorkspaceIndex";
 import SymbolResolver from "../../state/SymbolResolver";
-import CNextCompletionProvider from "../CompletionProvider";
+import CnxCompletionProvider from "../CompletionProvider";
 
 /**
  * Access the private getMemberCompletions method on the provider
  */
 function getMemberCompletions(
-  provider: CNextCompletionProvider,
+  provider: CnxCompletionProvider,
   symbols: ISymbolInfo[],
   chain: string[],
   currentScope: string | null,
@@ -53,9 +53,9 @@ function getMemberCompletions(
 }
 
 describeIntegration("Completion Flow Integration", () => {
-  let client: CNextServerClient;
+  let client: CnxServerClient;
   let index: WorkspaceIndex;
-  let provider: CNextCompletionProvider;
+  let provider: CnxCompletionProvider;
 
   beforeAll(async () => {
     client = await startServerClient();
@@ -80,7 +80,7 @@ describeIntegration("Completion Flow Integration", () => {
       const result = await client.parseSymbols(content, "/test/LED.cnx");
 
       index = createWorkspaceIndex(client);
-      provider = new CNextCompletionProvider(new SymbolResolver(index), index);
+      provider = new CnxCompletionProvider(new SymbolResolver(index), index);
 
       const items = getMemberCompletions(
         provider,
@@ -102,7 +102,7 @@ describeIntegration("Completion Flow Integration", () => {
       const result = await client.parseSymbols(content, "/test/LED.cnx");
 
       index = createWorkspaceIndex(client);
-      provider = new CNextCompletionProvider(new SymbolResolver(index), index);
+      provider = new CnxCompletionProvider(new SymbolResolver(index), index);
 
       const items = getMemberCompletions(
         provider,
@@ -121,7 +121,7 @@ describeIntegration("Completion Flow Integration", () => {
       const result = await client.parseSymbols(content, "/test/LED.cnx");
 
       index = createWorkspaceIndex(client);
-      provider = new CNextCompletionProvider(new SymbolResolver(index), index);
+      provider = new CnxCompletionProvider(new SymbolResolver(index), index);
 
       const items = getMemberCompletions(
         provider,
@@ -139,7 +139,7 @@ describeIntegration("Completion Flow Integration", () => {
       const result = await client.parseSymbols(content, "/test/enum.cnx");
 
       index = createWorkspaceIndex(client);
-      provider = new CNextCompletionProvider(new SymbolResolver(index), index);
+      provider = new CnxCompletionProvider(new SymbolResolver(index), index);
 
       const items = getMemberCompletions(
         provider,
@@ -166,7 +166,7 @@ describeIntegration("Completion Flow Integration", () => {
       const result = await client.parseSymbols(content, "/test/LED.cnx");
 
       index = createWorkspaceIndex(client);
-      provider = new CNextCompletionProvider(new SymbolResolver(index), index);
+      provider = new CnxCompletionProvider(new SymbolResolver(index), index);
 
       const items = getMemberCompletions(
         provider,
@@ -189,7 +189,7 @@ describeIntegration("Completion Flow Integration", () => {
       const result = await client.parseSymbols(content, "/test/enum.cnx");
 
       index = createWorkspaceIndex(client);
-      provider = new CNextCompletionProvider(new SymbolResolver(index), index);
+      provider = new CnxCompletionProvider(new SymbolResolver(index), index);
 
       const items = getMemberCompletions(
         provider,
@@ -207,6 +207,48 @@ describeIntegration("Completion Flow Integration", () => {
   });
 
   // ==========================================================================
+  // Types declared inside a scope: the server joins their names with "__"
+  // ==========================================================================
+
+  describeIntegration("types declared inside a scope", () => {
+    const scopedTypeMembers = async (
+      chain: string[],
+      currentScope: string | null,
+    ): Promise<string[]> => {
+      const { content } = loadFixture("scoped-types", "main.cnx");
+      const result = await client.parseSymbols(content, "/test/motor.cnx");
+
+      index = createWorkspaceIndex(client);
+      provider = new CnxCompletionProvider(new SymbolResolver(index), index);
+
+      return completionNames(
+        getMemberCompletions(
+          provider,
+          result.symbols,
+          chain,
+          currentScope,
+          currentScope ? "start" : null,
+        ),
+      );
+    };
+
+    it.each([
+      ["Motor.State.", ["Motor", "State"], null, ["IDLE", "RUN"]],
+      ["this.State.", ["this", "State"], "Motor", ["IDLE", "RUN"]],
+      ["this.current.", ["this", "current"], "Motor", ["IDLE", "RUN"]],
+      ["Motor.TIM2.", ["Motor", "TIM2"], null, ["COUNT", "STATUS"]],
+      ["this.TIM2.", ["this", "TIM2"], "Motor", ["COUNT", "STATUS"]],
+      ["State. in the scope", ["State"], "Motor", ["IDLE", "RUN"]],
+      ["current. in the scope", ["current"], "Motor", ["IDLE", "RUN"]],
+      ["TIM2. in the scope", ["TIM2"], "Motor", ["COUNT", "STATUS"]],
+      ["settings.", ["settings"], null, ["speed"]],
+      ["Motor.Config.", ["Motor", "Config"], null, ["speed"]],
+    ])("%s shows its members", async (_label, chain, currentScope, members) => {
+      expect(await scopedTypeMembers(chain, currentScope)).toEqual(members);
+    });
+  });
+
+  // ==========================================================================
   // Cross-file ScopeName. completions
   // ==========================================================================
 
@@ -214,7 +256,7 @@ describeIntegration("Completion Flow Integration", () => {
     it("Driver. from main.cnx shows members via include", async () => {
       index = createWorkspaceIndex(client);
       await initializeWithFixtureDir(index, "cross-file");
-      provider = new CNextCompletionProvider(new SymbolResolver(index), index);
+      provider = new CnxCompletionProvider(new SymbolResolver(index), index);
 
       // Index main.cnx (triggers indexing of driver.cnx via include)
       const { uri: mainUri, content: mainContent } = loadFixture(
@@ -243,6 +285,87 @@ describeIntegration("Completion Flow Integration", () => {
   });
 
   // ==========================================================================
+  // Only what the document can see: its own text and the files it includes
+  // ==========================================================================
+
+  describeIntegration("files the document does not include", () => {
+    /** Index main.cnx and other.cnx as saved, then complete in main.cnx */
+    const membersInMain = async (
+      chain: string[],
+      liveContent?: string,
+    ): Promise<string[]> => {
+      index = createWorkspaceIndex(client);
+      await initializeWithFixtureDir(index, "unrelated-files");
+      provider = new CnxCompletionProvider(new SymbolResolver(index), index);
+
+      const main = loadFixture("unrelated-files", "main.cnx");
+      const other = loadFixture("unrelated-files", "other.cnx");
+      await index.getSymbolsForFileAsync(main.uri);
+      await index.getSymbolsForFileAsync(other.uri);
+
+      const live = await client.parseSymbols(
+        liveContent ?? main.content,
+        main.fsPath,
+      );
+      return completionNames(
+        getMemberCompletions(
+          provider,
+          live.symbols,
+          chain,
+          null,
+          "run",
+          main.uri,
+        ),
+      );
+    };
+
+    it("Motor. leaves out the Motor of a file that is not included", async () => {
+      expect(await membersInMain(["Motor"])).toEqual(["start", "stop"]);
+    });
+
+    it("Motor. leaves out a member deleted from the unsaved document", async () => {
+      const { content } = loadFixture("unrelated-files", "main.cnx");
+      const unsaved = content.replace("  public void stop() { }\n", "");
+      expect(unsaved).not.toContain("stop");
+
+      expect(await membersInMain(["Motor"], unsaved)).toEqual(["start"]);
+    });
+
+    it("gearbox. shows nothing for a variable of a file that is not included", async () => {
+      expect(await membersInMain(["gearbox"])).toEqual([]);
+    });
+  });
+
+  describeIntegration("an include that is commented out", () => {
+    it("Driver. shows nothing when only comments in an included file name driver.cnx", async () => {
+      index = createWorkspaceIndex(client);
+      await initializeWithFixtureDir(index, "commented-include");
+      provider = new CnxCompletionProvider(new SymbolResolver(index), index);
+
+      const main = loadFixture("commented-include", "main.cnx");
+      const driver = loadFixture("commented-include", "driver.cnx");
+      await index.getSymbolsForFileAsync(main.uri);
+      await index.getSymbolsForFileAsync(driver.uri);
+      const live = await client.parseSymbols(main.content, main.fsPath);
+
+      const members = (chain: string[]): string[] =>
+        completionNames(
+          getMemberCompletions(
+            provider,
+            live.symbols,
+            chain,
+            null,
+            "run",
+            main.uri,
+          ),
+        );
+
+      expect(members(["Middle"])).toEqual(["process"]);
+      expect(members(["Driver"])).toEqual([]);
+    });
+  });
+
+  // ==========================================================================
   // global. completions
   // ==========================================================================
 
@@ -252,7 +375,7 @@ describeIntegration("Completion Flow Integration", () => {
       const result = await client.parseSymbols(content, "/test/driver.cnx");
 
       index = createWorkspaceIndex(client);
-      provider = new CNextCompletionProvider(new SymbolResolver(index), index);
+      provider = new CnxCompletionProvider(new SymbolResolver(index), index);
 
       const items = getMemberCompletions(
         provider,
@@ -273,7 +396,7 @@ describeIntegration("Completion Flow Integration", () => {
     it("shows top-level symbols from included files", async () => {
       index = createWorkspaceIndex(client);
       await initializeWithFixtureDir(index, "global-symbols");
-      provider = new CNextCompletionProvider(new SymbolResolver(index), index);
+      provider = new CnxCompletionProvider(new SymbolResolver(index), index);
 
       const { uri: mainUri, content: mainContent } = loadFixture(
         "global-symbols",
@@ -300,14 +423,14 @@ describeIntegration("Completion Flow Integration", () => {
   });
 
   // ==========================================================================
-  // Transitive includes (documented limitation)
+  // Transitive includes
   // ==========================================================================
 
   describeIntegration("Transitive includes", () => {
-    it("Leaf. from top.cnx returns empty (transitive — not yet supported)", async () => {
+    it("Leaf. from top.cnx returns members (cnx accepts a transitive include)", async () => {
       index = createWorkspaceIndex(client);
       await initializeWithFixtureDir(index, "transitive-include");
-      provider = new CNextCompletionProvider(new SymbolResolver(index), index);
+      provider = new CnxCompletionProvider(new SymbolResolver(index), index);
 
       const { uri: topUri, content: topContent } = loadFixture(
         "transitive-include",
@@ -326,14 +449,17 @@ describeIntegration("Completion Flow Integration", () => {
         topUri,
       );
 
-      // Transitive includes don't propagate — Leaf is not directly included by top
-      expect(items).toHaveLength(0);
+      // top.cnx includes middle.cnx, which includes leaf.cnx: cnx 0.5.0
+      // transpiles `Leaf.compute()` in top.cnx
+      const names = completionNames(items);
+      expect(names).toContain("compute");
+      expect(names).toContain("value");
     });
 
     it("Leaf. from middle.cnx returns members (direct include works)", async () => {
       index = createWorkspaceIndex(client);
       await initializeWithFixtureDir(index, "transitive-include");
-      provider = new CNextCompletionProvider(new SymbolResolver(index), index);
+      provider = new CnxCompletionProvider(new SymbolResolver(index), index);
 
       const { uri: middleUri, content: middleContent } = loadFixture(
         "transitive-include",

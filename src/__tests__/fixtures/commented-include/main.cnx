@@ -1,0 +1,6 @@
+#pragma target host
+#include "middle.cnx"
+
+void run() {
+  Middle.process();
+}

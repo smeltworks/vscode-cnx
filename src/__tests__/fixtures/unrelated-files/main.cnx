@@ -1,0 +1,10 @@
+#pragma target host
+
+scope Motor {
+  public void start() { }
+  public void stop() { }
+}
+
+void run() {
+  Motor.start();
+}

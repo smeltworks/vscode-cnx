@@ -1,0 +1,11 @@
+#pragma target host
+
+scope Motor {
+  public void reverse() { }
+}
+
+struct Gearbox {
+  u32 ratio;
+}
+
+Gearbox gearbox <- {ratio: 4};

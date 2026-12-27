@@ -13,11 +13,11 @@ import {
   getWorkspaceInternals,
   initializeWithFixtureDir,
 } from "../../__tests__/helpers";
-import CNextServerClient from "../../server/CNextServerClient";
+import CnxServerClient from "../../server/CnxServerClient";
 import WorkspaceIndex from "../WorkspaceIndex";
 
 describeIntegration("WorkspaceIndex Integration", () => {
-  let client: CNextServerClient;
+  let client: CnxServerClient;
 
   beforeAll(async () => {
     client = await startServerClient();
@@ -114,7 +114,7 @@ describeIntegration("WorkspaceIndex Integration", () => {
     expect(result!.sourceFile).toContain("driver.cnx");
   });
 
-  it("transitive includes: A sees B's symbols but not C's", async () => {
+  it("transitive includes: A sees B's symbols and, through B, C's", async () => {
     const index = createWorkspaceIndex(client);
     await initializeWithFixtureDir(index, "transitive-include");
 
@@ -128,9 +128,10 @@ describeIntegration("WorkspaceIndex Integration", () => {
     expect(topIncludedNames).toContain("Middle");
     expect(topIncludedNames).toContain("process");
 
-    // top.cnx should NOT see leaf.cnx symbols (transitive — not yet supported)
-    expect(topIncludedNames).not.toContain("Leaf");
-    expect(topIncludedNames).not.toContain("compute");
+    // top.cnx also sees leaf.cnx symbols: cnx 0.5.0 transpiles a use of Leaf
+    // in top.cnx, which reaches leaf.cnx only through middle.cnx
+    expect(topIncludedNames).toContain("Leaf");
+    expect(topIncludedNames).toContain("compute");
 
     // But middle.cnx should see leaf.cnx symbols (direct include)
     const { uri: middleUri } = loadFixture("transitive-include", "middle.cnx");

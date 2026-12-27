@@ -7,6 +7,7 @@
 import * as vscode from "vscode";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { blankComments } from "./utils";
 
 /**
  * Parsed include directive
@@ -86,15 +87,22 @@ export default class IncludeResolver {
   }
 
   /**
-   * Extract all #include directives from source code
+   * Extract all #include directives from source code. A directive is the
+   * first thing on its line that is not a comment: one inside a `//` or a
+   * block comment, also a block comment over several lines, is not read.
    */
   extractIncludes(source: string): IIncludeDirective[] {
     const includes: IIncludeDirective[] = [];
     const lines = source.split("\n");
+    const codeLines = blankComments(source).split("\n");
 
     for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
-      const match = /#include\s*([<"])([^>"]+)[>"]/.exec(line);
+      const directiveStart = codeLines[i].search(/\S/);
+      if (!codeLines[i].startsWith("#include", directiveStart)) continue;
+
+      // The path is read from the line as written: `<sys//types.h>` is a path
+      const directive = lines[i].substring(directiveStart);
+      const match = /^#include\s*([<"])([^>"]+)[>"]/.exec(directive);
 
       if (match) {
         includes.push({
@@ -247,7 +255,7 @@ export default class IncludeResolver {
     };
 
     // Load from VS Code settings
-    const vsConfig = vscode.workspace.getConfiguration("cnext");
+    const vsConfig = vscode.workspace.getConfiguration("cnx");
     const userIncludePaths = vsConfig.get<string[]>("includePaths", []);
     const userSdkPaths = vsConfig.get<string[]>("sdkIncludePaths", []);
     const userExcludePatterns = vsConfig.get<string[]>(
