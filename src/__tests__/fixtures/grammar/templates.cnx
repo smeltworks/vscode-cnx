@@ -14,6 +14,19 @@ void compare() {
     }
     count +<- 1;
     X <<<- 2;
+    COUNT < LIMIT;
 }
 
+FlexCAN_T4<
+    CAN1,
+    RX_SIZE_256,
+    TX_SIZE_16
+> can2;
+
 FlexCAN_T4<CAN1, RX_SIZE_256, TX_SIZE_16> can1;
+
+FlexCAN_T4<CAN1, /* controller; bus */ RX_SIZE_256, TX_SIZE_16> can3;
+
+FlexCAN_T4<CAN1, // controller; bus
+    RX_SIZE_256, TX_SIZE_16
+> can4;

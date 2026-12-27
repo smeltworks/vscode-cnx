@@ -1,6 +1,8 @@
 #pragma target host
 
-bitmap8 Flags
+bitmap8 Flags // note
+// a { in a comment is not the block
+/* more */
 {
     Ready, Busy, Error, Spare, Mode[4]
 }
@@ -10,6 +12,8 @@ bitmap8 InlineFlags {
 }
 
 register Uart
+// comment before the brace
+/* note */
 {
     0x00 ro u8 RBR,
 }

@@ -311,11 +311,48 @@ describe("shipped grammar tokenization", () => {
       );
     });
 
+    it("keeps comments scoped while waiting for the brace", () => {
+      expect(scopesOn("bitmap8 Flags // note", "// note")).toContain(
+        "comment.line.double-slash.cnx",
+      );
+      expect(
+        scopesOn(
+          "// a { in a comment is not the block",
+          "// a { in a comment is not the block",
+        ),
+      ).toContain("comment.line.double-slash.cnx");
+      expect(scopesOn("/* more */", "/*")).toContain("comment.block.cnx");
+    });
+
     it("closes the block when the brace ends", () => {
       expect(scopesOn("Uart UART0(0x40001000);", "0x40001000")).not.toContain(
         "meta.register.declaration.cnx",
       );
     });
+  });
+
+  describe("unfinished declarations (#28)", () => {
+    it.each([
+      ["bitmap8 Flags", "meta.bitmap.declaration.cnx"],
+      ["register Uart", "meta.register.declaration.cnx"],
+    ])(
+      "stops waiting for the brace at unrelated code after %s",
+      (header, declarationScope) => {
+        const rendered = tokenize(
+          `${header}\nvoid fn() {\n    if (true) { return; }\n}\n`,
+        );
+        const headerName = header.split(" ")[1];
+        expect(scopesOf(rendered, header, headerName)).toContain(
+          declarationScope,
+        );
+        const voidScopes = scopesOf(rendered, "void fn()", "void");
+        expect(voidScopes).toContain("storage.type.cnx");
+        expect(voidScopes).not.toContain(declarationScope);
+        const returnScopes = scopesOf(rendered, "return;", "return");
+        expect(returnScopes).toContain("keyword.control.cnx");
+        expect(returnScopes).not.toContain(declarationScope);
+      },
+    );
   });
 
   describe("template types (#27)", () => {
@@ -326,6 +363,7 @@ describe("shipped grammar tokenization", () => {
       ["u32 LIMIT <- 5;", "<-", "keyword.operator.assignment.cnx"],
       ["u32 LIMIT <- 5;", "5", "constant.numeric.decimal.cnx"],
       ["if (COUNT < LIMIT) {", "<", "keyword.operator.comparison.cnx"],
+      ["COUNT < LIMIT;", "<", "keyword.operator.comparison.cnx"],
       ["X <<<- 2;", "<<<-", "keyword.operator.assignment.compound.cnx"],
     ])("does not open a template on %s", (lineText, token, scope) => {
       const scopes = scopesOn(lineText, token);
@@ -339,6 +377,8 @@ describe("shipped grammar tokenization", () => {
         ["u32 LIMIT <- 5;", "LIMIT"],
         ["if (COUNT < LIMIT) {", "COUNT"],
         ["if (COUNT < LIMIT) {", "LIMIT"],
+        ["COUNT < LIMIT;", "COUNT"],
+        ["COUNT < LIMIT;", "LIMIT"],
         ["X <<<- 2;", "X"],
       ]) {
         expect(scopesOn(lineText, token)).not.toContain(
@@ -347,10 +387,13 @@ describe("shipped grammar tokenization", () => {
       }
     });
 
-    it("keeps a real template type scoped as a template", () => {
-      const line = "FlexCAN_T4<CAN1, RX_SIZE_256, TX_SIZE_16>";
+    it("keeps a single-line template type scoped as a template", () => {
+      const line = "FlexCAN_T4<CAN1, RX_SIZE_256, TX_SIZE_16> can1;";
       expect(scopesOn(line, "FlexCAN_T4")).toContain(
         "entity.name.type.template.cnx",
+      );
+      expect(scopesOn(line, "<")).toContain(
+        "punctuation.definition.template.begin.cnx",
       );
       expect(scopesOn(line, "CAN1")).toContain(
         "entity.name.type.template-argument.cnx",
@@ -359,6 +402,46 @@ describe("shipped grammar tokenization", () => {
         "entity.name.type.template-argument.cnx",
       );
       expect(scopesOn(line, ">")).toContain(
+        "punctuation.definition.template.end.cnx",
+      );
+    });
+
+    it("keeps a wrapped template declaration scoped across lines", () => {
+      expect(scopesOn("FlexCAN_T4<", "FlexCAN_T4")).toContain(
+        "entity.name.type.template.cnx",
+      );
+      expect(scopesOn("FlexCAN_T4<", "<")).toContain(
+        "punctuation.definition.template.begin.cnx",
+      );
+      expect(scopesOn("    CAN1,", "CAN1")).toContain(
+        "entity.name.type.template-argument.cnx",
+      );
+      expect(scopesOn("    RX_SIZE_256,", "RX_SIZE_256")).toContain(
+        "entity.name.type.template-argument.cnx",
+      );
+      expect(scopesOn("> can2;", ">")).toContain(
+        "punctuation.definition.template.end.cnx",
+      );
+    });
+
+    it("allows comments between template arguments", () => {
+      const inline =
+        "FlexCAN_T4<CAN1, /* controller; bus */ RX_SIZE_256, TX_SIZE_16> can3;";
+      expect(scopesOn(inline, "/*")).toContain("comment.block.cnx");
+      expect(scopesOn(inline, "RX_SIZE_256")).toContain(
+        "entity.name.type.template-argument.cnx",
+      );
+      expect(scopesOn(inline, ">")).toContain(
+        "punctuation.definition.template.end.cnx",
+      );
+      const lineComment = "FlexCAN_T4<CAN1, // controller; bus";
+      expect(scopesOn(lineComment, "// controller; bus")).toContain(
+        "comment.line.double-slash.cnx",
+      );
+      expect(scopesOn("    RX_SIZE_256, TX_SIZE_16", "RX_SIZE_256")).toContain(
+        "entity.name.type.template-argument.cnx",
+      );
+      expect(scopesOn("> can4;", ">")).toContain(
         "punctuation.definition.template.end.cnx",
       );
     });
