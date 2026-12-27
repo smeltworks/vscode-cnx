@@ -10,6 +10,7 @@
 import * as vscode from "vscode";
 import { ISymbolInfo } from "./types";
 import {
+  extractTrailingWord,
   findSymbolByName,
   parseMemberAccessChain,
   resolveChainStart,
@@ -101,6 +102,7 @@ export default class SymbolResolver {
     if (chain.length === 0 || isTopLevel) {
       return this.resolveWithoutParent(
         word,
+        wordRange,
         localSymbols,
         documentUri,
         documentSource,
@@ -167,41 +169,106 @@ export default class SymbolResolver {
   }
 
   /**
-   * Resolve a bare name (no parent chain): the current scope's member, else a
-   * top-level symbol, from the document and then its includes. `global.name`
-   * accepts only a top-level symbol.
+   * Resolve a bare name (no parent chain): a struct initializer's field, the
+   * current scope or register member, else a top-level symbol, from the
+   * document and then its includes. `global.name` accepts only a top-level
+   * symbol.
    */
   private resolveWithoutParent(
     word: string,
+    wordRange: IWordRange,
     localSymbols: ISymbolInfo[],
     documentUri: vscode.Uri,
     source: string,
     cursorLine: number,
     topLevelOnly: boolean,
   ): IResolvedSymbol | undefined {
-    const containers = topLevelOnly
+    const includedSymbols = this.workspaceIndex
+      ? this.workspaceIndex.getIncludedSymbols(documentUri, source)
+      : [];
+    const visibleSymbols = [...localSymbols, ...includedSymbols];
+
+    const ordinaryParents = topLevelOnly
       ? []
-      : [
-          ScopeTracker.getCurrentScope(source, cursorLine),
-          ScopeTracker.getCurrentRegister(source, cursorLine),
-        ].filter((name): name is string => name !== null);
+      : SymbolResolver.bareParents(source, cursorLine);
+    const initializerParent = topLevelOnly
+      ? undefined
+      : SymbolResolver.initializerParent(
+          source,
+          cursorLine,
+          wordRange,
+          visibleSymbols,
+          ordinaryParents,
+        );
+    const parents = initializerParent ? [initializerParent] : ordinaryParents;
     const find = (symbols: ISymbolInfo[]): ISymbolInfo | undefined => {
-      for (const parent of containers) {
+      for (const parent of parents) {
         const member = findSymbolByName(symbols, word, parent);
         if (member) return member;
       }
+      if (initializerParent) return undefined;
       return findSymbolByName(symbols, word, null);
     };
 
     const local = find(localSymbols);
     if (local) return { ...local, source: "local" };
 
-    if (!this.workspaceIndex) return undefined;
-
-    const included = find(
-      this.workspaceIndex.getIncludedSymbols(documentUri, source),
-    );
+    const included = find(includedSymbols);
     return included ? { ...included, source: "workspace" } : undefined;
+  }
+
+  /**
+   * Parent ids a bare name can belong to at the cursor: a register and its
+   * scope, the current scope, or a top-level register.
+   */
+  private static bareParents(source: string, cursorLine: number): string[] {
+    const scope = ScopeTracker.getCurrentScope(source, cursorLine);
+    const register = ScopeTracker.getCurrentRegister(source, cursorLine);
+    const parents: string[] = [];
+    if (scope && register) parents.push(`${scope}.${register}`);
+    if (register) parents.push(register);
+    if (scope) parents.push(scope);
+    return [...new Set(parents)];
+  }
+
+  /**
+   * The id of the struct whose field initializer label the cursor is on,
+   * such as `speed` in `Motor.Config settings <- {speed: 10};`.
+   */
+  private static initializerParent(
+    source: string,
+    cursorLine: number,
+    wordRange: IWordRange,
+    visibleSymbols: ISymbolInfo[],
+    parents: string[],
+  ): string | undefined {
+    const lines = source.split("\n");
+    const lineText = lines[cursorLine] ?? "";
+    const before = lineText.substring(0, wordRange.startCharacter);
+    const arrow = before.lastIndexOf("<-");
+    if (arrow < 0) return undefined;
+
+    const brace = before.lastIndexOf("{");
+    if (brace < arrow || before.indexOf("}", brace) !== -1) return undefined;
+
+    const variableName = extractTrailingWord(
+      before.substring(0, arrow).trimEnd(),
+    );
+    if (!variableName) return undefined;
+
+    let variable: ISymbolInfo | undefined;
+    for (const parent of parents) {
+      variable = findSymbolByName(visibleSymbols, variableName, parent);
+      if (variable) break;
+    }
+    variable ??= findSymbolByName(visibleSymbols, variableName, null);
+    if (!variable?.type) return undefined;
+
+    const typeSymbol = visibleSymbols.find(
+      (symbol) =>
+        symbol.fullName === variable.type || symbol.id === variable.type,
+    );
+    return typeSymbol?.id;
   }
 
   // --------------------------------------------------------------------------

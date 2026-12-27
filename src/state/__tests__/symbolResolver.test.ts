@@ -570,6 +570,152 @@ describe("SymbolResolver", () => {
       expect(result!.source).toBe("workspace");
     });
 
+    it("resolves a global after a one-line scope with a same-named member", () => {
+      const source = [
+        "scope Driver { u32 level <- 0; }",
+        "",
+        "u32 level <- 1;",
+        "",
+        "void run() {",
+        "  level;",
+        "}",
+      ].join("\n");
+      const localSymbols: ISymbolInfo[] = [
+        makeSymbol({
+          name: "Driver",
+          kind: "namespace",
+          line: 1,
+        }),
+        makeSymbol({
+          name: "level",
+          kind: "variable",
+          parent: "Driver",
+          type: "u32",
+          line: 1,
+        }),
+        makeSymbol({
+          name: "level",
+          kind: "variable",
+          type: "u32",
+          line: 3,
+        }),
+      ];
+      const result = new SymbolResolver(null).resolveAtPosition(
+        "  level;",
+        "level",
+        { startCharacter: 2 },
+        source,
+        5,
+        localSymbols,
+        Uri.file("/test/file.cnx"),
+      );
+
+      expect(result?.parentId).toBeUndefined();
+      expect(result?.line).toBe(3);
+    });
+
+    it("resolves a struct initializer label under the initialized type", () => {
+      const source = [
+        "scope Motor {",
+        "  public struct Config { u32 speed; }",
+        "}",
+        "struct Other { u32 speed; }",
+        "Motor.Config settings <- {speed: 10};",
+      ].join("\n");
+      const localSymbols: ISymbolInfo[] = [
+        makeSymbol({
+          name: "Motor",
+          kind: "namespace",
+          line: 1,
+        }),
+        makeSymbol({
+          name: "Config",
+          fullName: "Motor__Config",
+          kind: "struct",
+          parent: "Motor",
+          line: 2,
+        }),
+        makeSymbol({
+          name: "speed",
+          fullName: "Motor__Config.speed",
+          kind: "field",
+          parent: "Motor__Config",
+          parentId: "Motor.Config",
+          line: 2,
+        }),
+        makeSymbol({
+          name: "Other",
+          kind: "struct",
+          line: 4,
+        }),
+        makeSymbol({
+          name: "speed",
+          fullName: "Other.speed",
+          kind: "field",
+          parent: "Other",
+          parentId: "Other",
+          line: 4,
+        }),
+        makeSymbol({
+          name: "settings",
+          fullName: "settings",
+          kind: "variable",
+          type: "Motor__Config",
+          line: 5,
+        }),
+      ];
+      const result = new SymbolResolver(null).resolveAtPosition(
+        "Motor.Config settings <- {speed: 10};",
+        "speed",
+        { startCharacter: 27 },
+        source,
+        4,
+        localSymbols,
+        Uri.file("/test/file.cnx"),
+      );
+
+      expect(result?.parentId).toBe("Motor.Config");
+      expect(result?.line).toBe(2);
+    });
+
+    it("does not resolve an unknown initializer label to another symbol", () => {
+      const source = [
+        "struct Config { u32 speed; }",
+        "Config settings <- {unknown: 10};",
+      ].join("\n");
+      const localSymbols: ISymbolInfo[] = [
+        makeSymbol({ name: "Config", kind: "struct", line: 1 }),
+        makeSymbol({
+          name: "speed",
+          kind: "field",
+          parent: "Config",
+          line: 1,
+        }),
+        makeSymbol({
+          name: "unknown",
+          kind: "variable",
+          line: 9,
+        }),
+        makeSymbol({
+          name: "settings",
+          kind: "variable",
+          type: "Config",
+          line: 2,
+        }),
+      ];
+      const result = new SymbolResolver(null).resolveAtPosition(
+        "Config settings <- {unknown: 10};",
+        "unknown",
+        { startCharacter: 20 },
+        source,
+        1,
+        localSymbols,
+        Uri.file("/test/file.cnx"),
+      );
+
+      expect(result).toBeUndefined();
+    });
+
     it("does not take another scope's member for a bare name in a function", () => {
       const displayLevel = makeSymbol({
         name: "level",

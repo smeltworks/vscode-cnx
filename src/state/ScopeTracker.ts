@@ -87,7 +87,15 @@ export default class ScopeTracker {
       if (matchedName) {
         currentName = matchedName;
         blockStartDepth = braceDepth;
-        braceDepth++;
+        const braceState = trackBraces(clean, braceDepth);
+        braceDepth = braceState.depth;
+        if (
+          braceState.closedToDepth !== null &&
+          braceState.closedToDepth <= blockStartDepth
+        ) {
+          currentName = null;
+          blockStartDepth = 0;
+        }
         continue;
       }
 
