@@ -645,14 +645,14 @@ export default class CnxHoverProvider implements vscode.HoverProvider {
         : parseResult.symbols;
 
     // Delegate symbol resolution to SymbolResolver
-    const resolved = this.resolver.resolveAtPosition(
+    const resolved = await this.resolver.resolveDocumentAtPosition(
+      document.uri,
+      source,
       lineText,
       word,
       { startCharacter: wordRange.start.character },
-      source,
       position.line,
       symbols,
-      document.uri,
     );
 
     if (resolved) {

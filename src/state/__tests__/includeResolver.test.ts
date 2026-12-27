@@ -210,6 +210,136 @@ describe("IncludeResolver path boundary validation", () => {
   });
 });
 
+describe("IncludeResolver with several workspace folders", () => {
+  let root: string;
+  let first: string;
+  let second: string;
+
+  beforeEach(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), "cnx-folders-"));
+    first = path.join(root, "first");
+    second = path.join(root, "second");
+    fs.mkdirSync(first, { recursive: true });
+    fs.mkdirSync(second, { recursive: true });
+  });
+
+  afterEach(() => {
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  const resolverForFolders = (): IncludeResolver => {
+    const resolver = new IncludeResolver();
+    resolver.updateConfigs([
+      {
+        workspaceRoot: first,
+        localIncludePaths: [".", "include"],
+        sdkIncludePaths: [],
+        excludePatterns: [],
+      },
+      {
+        workspaceRoot: second,
+        localIncludePaths: [".", "extra"],
+        sdkIncludePaths: [],
+        excludePatterns: [],
+      },
+    ]);
+    return resolver;
+  };
+
+  it("resolves a file in the second folder with that folder's root", () => {
+    const driver = path.join(second, "driver.cnx");
+    fs.writeFileSync(driver, "scope Driver { }\n");
+    const main = path.join(second, "main.cnx");
+    fs.writeFileSync(main, '#include "driver.cnx"\n');
+
+    const resolver = resolverForFolders();
+    expect(resolver.resolve("driver.cnx", main, false)).toBe(
+      path.resolve(driver),
+    );
+  });
+
+  it("uses each folder's own local include paths", () => {
+    const extraDir = path.join(second, "extra");
+    fs.mkdirSync(extraDir, { recursive: true });
+    const defs = path.join(extraDir, "defs.h");
+    fs.writeFileSync(defs, "// defs");
+    const secondMain = path.join(second, "main.cnx");
+    fs.writeFileSync(secondMain, "");
+    const firstMain = path.join(first, "main.cnx");
+    fs.writeFileSync(firstMain, "");
+
+    const resolver = resolverForFolders();
+    // second's extra/ is an include path for second's files only
+    expect(resolver.resolve("defs.h", secondMain, false)).toBe(
+      path.resolve(defs),
+    );
+    expect(resolver.resolve("defs.h", firstMain, false)).toBeUndefined();
+  });
+
+  it("still refuses a path outside every workspace folder", () => {
+    const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), "cnx-outside-"));
+    const secret = path.join(outsideDir, "secret.h");
+    fs.writeFileSync(secret, "// secret");
+    const secondMain = path.join(second, "main.cnx");
+    fs.writeFileSync(secondMain, "");
+
+    const resolver = resolverForFolders();
+    const traversal = path.relative(second, secret);
+    expect(resolver.resolve(traversal, secondMain, false)).toBeUndefined();
+
+    // A relative path into another workspace folder stays inside the workspace
+    const firstFile = path.join(first, "other.h");
+    fs.writeFileSync(firstFile, "// other");
+    const intoFirst = path.relative(second, firstFile);
+    expect(resolver.resolve(intoFirst, secondMain, false)).toBe(
+      path.resolve(firstFile),
+    );
+
+    fs.rmSync(outsideDir, { recursive: true });
+  });
+
+  it("treats a drive root as a workspace folder root", () => {
+    const driveRoot = path.parse(root).root;
+    const subDir = path.join(root, "sub");
+    fs.mkdirSync(subDir, { recursive: true });
+    const defs = path.join(subDir, "defs.h");
+    fs.writeFileSync(defs, "// defs");
+    const main = path.join(root, "main.cnx");
+    fs.writeFileSync(main, "");
+
+    const resolver = new IncludeResolver();
+    resolver.updateConfigs([
+      {
+        workspaceRoot: first,
+        localIncludePaths: [first],
+        sdkIncludePaths: [],
+        excludePatterns: [],
+      },
+      {
+        workspaceRoot: driveRoot,
+        localIncludePaths: [subDir],
+        sdkIncludePaths: [],
+        excludePatterns: [],
+      },
+    ]);
+
+    // The drive root must match files below it, not fail on a doubled separator
+    expect(resolver.resolve("defs.h", main, false)).toBe(path.resolve(defs));
+  });
+
+  it("resolves includes through the live text's folder config", () => {
+    const driver = path.join(second, "driver.cnx");
+    fs.writeFileSync(driver, "scope Driver { }\n");
+    const main = path.join(second, "main.cnx");
+    fs.writeFileSync(main, "");
+
+    const resolver = resolverForFolders();
+    expect(resolver.resolveAll('#include "driver.cnx"\n', main)).toEqual([
+      path.resolve(driver),
+    ]);
+  });
+});
+
 describe("extractIncludes", () => {
   const pathsIn = (source: string): string[] =>
     new IncludeResolver().extractIncludes(source).map((each) => each.path);

@@ -123,6 +123,7 @@
           "description": "Show line numbers in the C preview"
         },
         "cnx.includePaths": {
+          "scope": "resource",
           "type": "array",
           "items": {
             "type": "string"
@@ -131,6 +132,7 @@
           "description": "Additional include paths for resolving local #include \"header.h\" directives"
         },
         "cnx.sdkIncludePaths": {
+          "scope": "resource",
           "type": "array",
           "items": {
             "type": "string"
@@ -139,6 +141,7 @@
           "description": "SDK include paths for resolving headers (e.g., Teensy, STM32 SDK paths)"
         },
         "cnx.indexing.excludePatterns": {
+          "scope": "resource",
           "type": "array",
           "items": {
             "type": "string"

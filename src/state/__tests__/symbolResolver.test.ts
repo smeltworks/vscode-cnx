@@ -436,6 +436,8 @@ describe("SymbolResolver", () => {
       expect(mockWI.findDefinition).toHaveBeenCalledWith(
         "RemoteScope",
         expect.anything(),
+        undefined,
+        "",
       );
     });
 
@@ -532,6 +534,7 @@ describe("SymbolResolver", () => {
         "initialize",
         expect.anything(),
         "SensorProcessor",
+        "",
       );
     });
 

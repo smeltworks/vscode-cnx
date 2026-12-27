@@ -31,6 +31,8 @@ interface IIncludeConfig {
   sdkIncludePaths: string[];
   /** Patterns to exclude from header parsing */
   excludePatterns: string[];
+  /** Glob patterns for files excluded from workspace indexing */
+  indexingExcludePatterns?: string[];
   /** Workspace root path */
   workspaceRoot: string;
 }
@@ -66,6 +68,7 @@ const DEFAULT_INCLUDE_CONFIG: IIncludeConfig = {
     "set",
     "algorithm",
   ],
+  indexingExcludePatterns: ["**/node_modules/**", "**/.git/**"],
   workspaceRoot: "",
 };
 /**
@@ -73,17 +76,63 @@ const DEFAULT_INCLUDE_CONFIG: IIncludeConfig = {
  * Resolves include paths to actual file locations
  */
 export default class IncludeResolver {
-  private config: IIncludeConfig;
+  /** One configuration per workspace folder, chosen by the including file */
+  private configs: IIncludeConfig[];
 
   constructor(config: Partial<IIncludeConfig> = {}) {
-    this.config = { ...DEFAULT_INCLUDE_CONFIG, ...config };
+    this.configs = [{ ...DEFAULT_INCLUDE_CONFIG, ...config }];
   }
 
   /**
-   * Update configuration
+   * Update the single configuration
    */
   updateConfig(config: Partial<IIncludeConfig>): void {
-    this.config = { ...this.config, ...config };
+    this.configs = [{ ...this.configs[0], ...config }];
+  }
+
+  /**
+   * Replace the configurations, one per workspace folder
+   */
+  updateConfigs(configs: IIncludeConfig[]): void {
+    this.configs =
+      configs.length > 0 ? configs : [{ ...DEFAULT_INCLUDE_CONFIG }];
+  }
+
+  /**
+   * The indexing exclusion globs of the workspace folder that holds
+   * `filePath`
+   */
+  indexingExcludePatternsFor(filePath: string): string[] {
+    return (
+      this.configFor(filePath).indexingExcludePatterns ??
+      DEFAULT_INCLUDE_CONFIG.indexingExcludePatterns ??
+      []
+    );
+  }
+
+  /**
+   * The configuration of the workspace folder that holds `filePath`.
+   * The most specific root wins when folders are nested. Falls back to the
+   * first configuration when the file is outside every workspace folder.
+   */
+  private configFor(filePath: string): IIncludeConfig {
+    const resolvedFile = path.resolve(filePath);
+    let best: IIncludeConfig | undefined;
+    let bestLength = -1;
+
+    for (const config of this.configs) {
+      if (!config.workspaceRoot) continue;
+      const root = path.resolve(config.workspaceRoot);
+      const rootWithSep = root.endsWith(path.sep) ? root : root + path.sep;
+      const within =
+        resolvedFile === root || resolvedFile.startsWith(rootWithSep);
+      if (within && root.length > bestLength) {
+        best = config;
+        bestLength = root.length;
+      }
+    }
+
+    return best ?? this.configs[0];
   }
 
   /**
@@ -128,8 +177,10 @@ export default class IncludeResolver {
     fromFile: string,
     isSystem: boolean = false,
   ): string | undefined {
+    const config = this.configFor(fromFile);
+
     // Check if this is an excluded header
-    if (this.isExcluded(includePath)) {
+    if (this.isExcluded(includePath, config)) {
       return undefined;
     }
 
@@ -145,10 +196,10 @@ export default class IncludeResolver {
     }
 
     // Try local include paths
-    for (const searchPath of this.config.localIncludePaths) {
+    for (const searchPath of config.localIncludePaths) {
       const fullSearchPath = path.isAbsolute(searchPath)
         ? searchPath
-        : path.join(this.config.workspaceRoot, searchPath);
+        : path.join(config.workspaceRoot, searchPath);
 
       const candidatePath = path.join(fullSearchPath, includePath);
       const resolved = path.resolve(candidatePath);
@@ -158,7 +209,7 @@ export default class IncludeResolver {
     }
 
     // Try SDK include paths (for both local and system includes)
-    for (const sdkPath of this.config.sdkIncludePaths) {
+    for (const sdkPath of config.sdkIncludePaths) {
       const candidatePath = path.join(sdkPath, includePath);
       if (fs.existsSync(candidatePath)) {
         return path.resolve(candidatePath);
@@ -189,34 +240,33 @@ export default class IncludeResolver {
   }
 
   /**
-   * Check if a resolved path stays within the workspace root or configured local include paths.
-   * Prevents path traversal attacks (e.g., #include "../../../../etc/passwd").
+   * Check if a resolved path stays within a workspace folder or a configured
+   * local include path. Prevents path traversal attacks
+   * (e.g., #include "../../../../etc/passwd").
    */
   private isWithinBoundary(resolvedPath: string): boolean {
-    // Must be within workspace root (append path.sep to prevent prefix collisions)
-    if (this.config.workspaceRoot) {
-      const rootWithSep = this.config.workspaceRoot.endsWith(path.sep)
-        ? this.config.workspaceRoot
-        : this.config.workspaceRoot + path.sep;
-      if (
-        resolvedPath.startsWith(rootWithSep) ||
-        resolvedPath === this.config.workspaceRoot
-      ) {
-        return true;
+    for (const config of this.configs) {
+      // Within the workspace folder (append path.sep to prevent prefix collisions)
+      if (config.workspaceRoot) {
+        const root = path.resolve(config.workspaceRoot);
+        const rootWithSep = root.endsWith(path.sep) ? root : root + path.sep;
+        if (resolvedPath.startsWith(rootWithSep) || resolvedPath === root) {
+          return true;
+        }
       }
-    }
 
-    // Or within a configured local include path
-    for (const searchPath of this.config.localIncludePaths) {
-      const absSearchPath = path.isAbsolute(searchPath)
-        ? searchPath
-        : path.join(this.config.workspaceRoot, searchPath);
-      const resolved = path.resolve(absSearchPath);
-      const withSep = resolved.endsWith(path.sep)
-        ? resolved
-        : resolved + path.sep;
-      if (resolvedPath.startsWith(withSep) || resolvedPath === resolved) {
-        return true;
+      // Or within one of its configured local include paths
+      for (const searchPath of config.localIncludePaths) {
+        const absSearchPath = path.isAbsolute(searchPath)
+          ? searchPath
+          : path.join(config.workspaceRoot, searchPath);
+        const resolved = path.resolve(absSearchPath);
+        const withSep = resolved.endsWith(path.sep)
+          ? resolved
+          : resolved + path.sep;
+        if (resolvedPath.startsWith(withSep) || resolvedPath === resolved) {
+          return true;
+        }
       }
     }
 
@@ -226,10 +276,10 @@ export default class IncludeResolver {
   /**
    * Check if a header should be excluded from parsing
    */
-  private isExcluded(includePath: string): boolean {
+  private isExcluded(includePath: string, config: IIncludeConfig): boolean {
     const basename = path.basename(includePath);
 
-    for (const pattern of this.config.excludePatterns) {
+    for (const pattern of config.excludePatterns) {
       if (basename === pattern || includePath === pattern) {
         return true;
       }
@@ -254,8 +304,11 @@ export default class IncludeResolver {
       workspaceRoot,
     };
 
-    // Load from VS Code settings
-    const vsConfig = vscode.workspace.getConfiguration("cnx");
+    // Load from VS Code settings, scoped to this workspace folder
+    const vsConfig = vscode.workspace.getConfiguration(
+      "cnx",
+      vscode.Uri.file(workspaceRoot),
+    );
     const userIncludePaths = vsConfig.get<string[]>("includePaths", []);
     const userSdkPaths = vsConfig.get<string[]>("sdkIncludePaths", []);
     const userExcludePatterns = vsConfig.get<string[]>(
@@ -280,6 +333,13 @@ export default class IncludeResolver {
         ...userExcludePatterns,
       ];
     }
+
+    config.indexingExcludePatterns = [
+      ...new Set([
+        ...(DEFAULT_INCLUDE_CONFIG.indexingExcludePatterns ?? []),
+        ...userExcludePatterns,
+      ]),
+    ];
 
     // Try to load from c_cpp_properties.json
     const cppPropertiesPath = path.join(

@@ -47,14 +47,14 @@ export default class CnxDefinitionProvider
         : serverSymbols;
 
     // Resolve the symbol via SymbolResolver
-    const resolved = this.resolver.resolveAtPosition(
+    const resolved = await this.resolver.resolveDocumentAtPosition(
+      document.uri,
+      source,
       lineText,
       word,
       { startCharacter: wordRange.start.character },
-      source,
       position.line,
       symbols,
-      document.uri,
     );
 
     if (!resolved) {

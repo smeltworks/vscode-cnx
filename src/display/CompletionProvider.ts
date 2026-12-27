@@ -396,7 +396,7 @@ export default class CnxCompletionProvider
     );
     if (!parseResult) {
       // Server unavailable - return keyword/type completions only
-      return this.getGlobalCompletions([], document.uri);
+      return this.getGlobalCompletions([], document.uri, source);
     }
     // Merge server symbols with locally-extracted struct fields
     // (the server doesn't return struct members as individual symbols)
@@ -422,9 +422,14 @@ export default class CnxCompletionProvider
     );
 
     // Ensure current file is indexed for cross-file include resolution.
-    // This populates includeDependencies so getIncludedSymbols() works.
+    // This populates includeDependencies so getIncludedSymbols() works, and
+    // indexes live includes that are not saved yet.
     if (this.workspaceIndex) {
       await this.workspaceIndex.getSymbolsForFileAsync(document.uri);
+      await this.workspaceIndex.ensureIncludedFilesIndexed(
+        document.uri,
+        source,
+      );
     }
 
     // Check for member access context (after a dot)
@@ -493,6 +498,7 @@ export default class CnxCompletionProvider
           symbols,
           document.uri,
           currentScope,
+          source,
         );
       }
       if (CnxCompletionProvider.expectsAccessModifier(registerBlock, stem)) {
@@ -506,7 +512,11 @@ export default class CnxCompletionProvider
     }
 
     // Default: return all top-level symbols + keywords + types + header symbols
-    const cnxCompletions = this.getGlobalCompletions(symbols, document.uri);
+    const cnxCompletions = this.getGlobalCompletions(
+      symbols,
+      document.uri,
+      source,
+    );
     this.debug(`cnx: Got ${cnxCompletions.length} cnx completions`);
 
     // Get the current word prefix for filtering C/C++ completions
@@ -552,10 +562,13 @@ export default class CnxCompletionProvider
     source?: string,
     line?: number,
   ): vscode.CompletionItem[] {
-    // Merge symbols from included files for cross-file member access
+    // Merge symbols from included files for cross-file member access. The
+    // document's own includes come from its live text when we have it.
     if (this.workspaceIndex && documentUri) {
-      const includedSymbols =
-        this.workspaceIndex.getIncludedSymbols(documentUri);
+      const includedSymbols = this.workspaceIndex.getIncludedSymbols(
+        documentUri,
+        source,
+      );
       if (includedSymbols.length > 0) {
         symbols = [...symbols, ...includedSymbols];
       }
@@ -654,14 +667,14 @@ export default class CnxCompletionProvider
     currentScope: string | null,
     symbols: ISymbolInfo[],
     documentUri?: vscode.Uri,
-    source: string = "",
+    source?: string,
     line: number = 0,
   ): vscode.CompletionItem[] {
     // When source is not available but currentScope is known (e.g., direct test calls),
     // synthesize a minimal source that makes ScopeTracker resolve "this" correctly.
-    let effectiveSource = source;
+    let effectiveSource = source ?? "";
     let effectiveLine = line;
-    if (!source && currentScope) {
+    if (source === undefined && currentScope) {
       effectiveSource = `scope ${currentScope} {\n`;
       effectiveLine = 1;
     }
@@ -672,6 +685,7 @@ export default class CnxCompletionProvider
       effectiveLine,
       symbols,
       documentUri ?? vscode.Uri.file(""),
+      source,
     );
     if (!resolvedParent) {
       this.debug(`cnx DEBUG: Could not resolve chain [${chain.join(", ")}]`);
@@ -686,6 +700,7 @@ export default class CnxCompletionProvider
       resolvedParent,
       symbols,
       documentUri ?? vscode.Uri.file(""),
+      source,
     );
     this.debug(
       `cnx DEBUG: Found ${members.length} members for resolved parent "${resolvedParent}"`,
@@ -719,11 +734,13 @@ export default class CnxCompletionProvider
     symbols: ISymbolInfo[],
     documentUri: vscode.Uri,
     currentScope: string | null,
+    source?: string,
   ): vscode.CompletionItem[] {
     const isMemberType = (s: ISymbolInfo): boolean =>
       (!s.parentId || s.parentId === currentScope) &&
       USER_TYPE_KINDS.has(s.kind);
-    const included = this.workspaceIndex?.getIncludedSymbols(documentUri) ?? [];
+    const included =
+      this.workspaceIndex?.getIncludedSymbols(documentUri, source) ?? [];
     return [
       ...this.getTypeCompletions().filter(
         (item) => !/^bitmap\d+$/.test(String(item.label)),
@@ -755,6 +772,7 @@ export default class CnxCompletionProvider
   private getGlobalCompletions(
     symbols: ISymbolInfo[],
     documentUri?: vscode.Uri,
+    source?: string,
   ): vscode.CompletionItem[] {
     const items: vscode.CompletionItem[] = [];
 
@@ -806,7 +824,10 @@ export default class CnxCompletionProvider
 
     // Add the symbols of included files that can be written by a bare name
     if (this.workspaceIndex && documentUri) {
-      const included = this.workspaceIndex.getIncludedSymbols(documentUri);
+      const included = this.workspaceIndex.getIncludedSymbols(
+        documentUri,
+        source,
+      );
       const bareNames = included.filter(isBareNameOfInclude);
       for (const sym of withoutRepeatedTypes(bareNames)) {
         items.push(createIncludedSymbolCompletion(sym));
