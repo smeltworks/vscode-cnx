@@ -1,0 +1,207 @@
+/**
+ * The client against a stand-in server that can be told to misbehave.
+ * The stand-in is a real child process speaking the server's line protocol.
+ */
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as vscode from "vscode";
+import CnxServerClient from "../CnxServerClient";
+
+const standIn = vi.hoisted(() => ({ path: "" }));
+
+vi.mock("../resolveServerBinary", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../resolveServerBinary")>()),
+  default: () => standIn.path,
+}));
+
+/**
+ * A request's `source` tells the stand-in what to do with it. When the file
+ * named by STAND_IN_ONE_LIFE exists at startup, the stand-in dies at once.
+ */
+const STAND_IN_SERVER = `#!/usr/bin/env node
+const fs = require("node:fs");
+const readline = require("node:readline");
+
+const oneLife = process.env.STAND_IN_ONE_LIFE;
+if (oneLife) {
+  if (fs.existsSync(oneLife)) process.exit(1);
+  fs.writeFileSync(oneLife, "used");
+}
+
+const send = (text) => process.stdout.write(text + "\\n");
+const reply = (id, body) => send(JSON.stringify({ id, ...body }));
+
+readline.createInterface({ input: process.stdin }).on("line", (line) => {
+  const { id, method, params } = JSON.parse(line);
+  if (method === "getVersion") return reply(id, { result: { version: "9.9.9" } });
+  if (method === "shutdown") {
+    reply(id, { result: { success: true } });
+    return process.exit(0);
+  }
+  switch (params.source) {
+    case "fail":
+      return reply(id, { error: { code: -32000, message: "no such header" } });
+    case "silent":
+      return undefined;
+    case "crash":
+      return process.exit(1);
+    case "noise":
+      send("not json");
+      reply(id + 1000, { result: {} });
+      return reply(id, { result: { echo: params } });
+    case "complain":
+      process.stderr.write("deprecated flag\\n");
+      return reply(id, { result: { echo: params } });
+    default:
+      return reply(id, { result: { echo: params } });
+  }
+});
+`;
+
+describe("CnxServerClient lifecycle", () => {
+  let folder: string;
+  let client: CnxServerClient;
+  let logged: string[];
+
+  const logOf = (): string => logged.join("\n");
+
+  beforeEach(() => {
+    folder = fs.mkdtempSync(path.join(os.tmpdir(), "cnx-stand-in-"));
+    standIn.path = path.join(folder, "cnx");
+    fs.writeFileSync(standIn.path, STAND_IN_SERVER, { mode: 0o755 });
+
+    logged = [];
+    client = new CnxServerClient({
+      ...vscode.createMockOutputChannel(),
+      appendLine: (line: string) => logged.push(line),
+    });
+  });
+
+  afterEach(async () => {
+    await client.stop();
+    delete process.env.STAND_IN_ONE_LIFE;
+    vi.restoreAllMocks();
+    fs.rmSync(folder, { recursive: true, force: true });
+  });
+
+  it("refuses a request before the server is started", async () => {
+    await expect(client.transpile("u32 x <- 1;")).rejects.toThrow(
+      "Server not running",
+    );
+    expect(await client.getVersion()).toBeNull();
+    expect(await client.initialize("/work")).toBe(false);
+  });
+
+  it("starts once, however often it is asked", async () => {
+    expect(await client.start()).toBe(true);
+    expect(await client.start()).toBe(true);
+
+    expect(logged.filter((line) => line.startsWith("Starting"))).toHaveLength(
+      1,
+    );
+  });
+
+  it("sends the source and file path, and returns the server's result", async () => {
+    await client.start();
+
+    const result = await client.parseCHeader("int add(int a);", "/work/a.h");
+
+    expect(result).toEqual({
+      echo: { source: "int add(int a);", filePath: "/work/a.h" },
+    });
+  });
+
+  it("leaves the file path out when there is none", async () => {
+    await client.start();
+
+    expect(await client.parseCHeader("int add(int a);")).toEqual({
+      echo: { source: "int add(int a);" },
+    });
+  });
+
+  it("rejects a request the server answers with an error", async () => {
+    await client.start();
+
+    await expect(client.parseCHeader("fail")).rejects.toThrow("no such header");
+  });
+
+  it("gives up on a request the server never answers", async () => {
+    vi.spyOn(vscode.workspace, "getConfiguration").mockReturnValue({
+      ...vscode.workspace.getConfiguration(),
+      get: <T>(key: string, fallback?: T) =>
+        key === "serverTimeout" ? (50 as T) : fallback,
+    });
+    await client.start();
+
+    await expect(client.parseCHeader("silent")).rejects.toThrow(
+      "Request parseCHeader timed out after 50ms",
+    );
+  });
+
+  it("logs output it cannot read and answers to requests it never made", async () => {
+    await client.start();
+
+    const result = await client.parseCHeader("noise");
+
+    expect(result).toEqual({ echo: { source: "noise" } });
+    expect(logOf()).toContain("Failed to parse response: not json");
+    expect(logOf()).toContain("Received response for unknown request");
+  });
+
+  it("logs what the server writes to stderr", async () => {
+    await client.start();
+
+    await client.parseCHeader("complain");
+
+    await vi.waitFor(() =>
+      expect(logOf()).toContain("[server stderr] deprecated flag"),
+    );
+  });
+
+  it("stops the server", async () => {
+    await client.start();
+    expect(client.isRunning()).toBe(true);
+
+    await client.stop();
+
+    expect(client.isRunning()).toBe(false);
+    await expect(client.parseCHeader("int x;")).rejects.toThrow(
+      "Server not running",
+    );
+  });
+
+  it("restarts a server that crashes", async () => {
+    await client.start();
+
+    await expect(client.parseCHeader("crash")).rejects.toThrow(
+      "Server stopped",
+    );
+
+    await vi.waitFor(
+      async () => expect(await client.getVersion()).toBe("9.9.9"),
+      { timeout: 5000, interval: 100 },
+    );
+    expect(logOf()).toContain("Attempting to restart server...");
+  });
+
+  it("tells the user when the restarted server dies too", async () => {
+    const crashed = vi.spyOn(vscode.window, "showErrorMessage");
+    process.env.STAND_IN_ONE_LIFE = path.join(folder, "one-life");
+    await client.start();
+
+    await expect(client.parseCHeader("crash")).rejects.toThrow(
+      "Server stopped",
+    );
+
+    await vi.waitFor(
+      () =>
+        expect(crashed).toHaveBeenCalledWith(
+          expect.stringContaining("server crashed"),
+        ),
+      { timeout: 5000, interval: 100 },
+    );
+    expect(client.isRunning()).toBe(false);
+  });
+});

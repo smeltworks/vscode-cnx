@@ -198,7 +198,7 @@ class CnxServerClient {
       }
 
       this.outputChannel.appendLine("Server did not respond to getVersion");
-      this.stop();
+      await this.stop();
       return false;
     } catch (err) {
       this.outputChannel.appendLine(
