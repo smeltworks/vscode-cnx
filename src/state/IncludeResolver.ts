@@ -31,6 +31,8 @@ interface IIncludeConfig {
   sdkIncludePaths: string[];
   /** Patterns to exclude from header parsing */
   excludePatterns: string[];
+  /** Glob patterns for files excluded from workspace indexing */
+  indexingExcludePatterns?: string[];
   /** Workspace root path */
   workspaceRoot: string;
 }
@@ -66,6 +68,7 @@ const DEFAULT_INCLUDE_CONFIG: IIncludeConfig = {
     "set",
     "algorithm",
   ],
+  indexingExcludePatterns: ["**/node_modules/**", "**/.git/**"],
   workspaceRoot: "",
 };
 /**
@@ -93,6 +96,18 @@ export default class IncludeResolver {
   updateConfigs(configs: IIncludeConfig[]): void {
     this.configs =
       configs.length > 0 ? configs : [{ ...DEFAULT_INCLUDE_CONFIG }];
+  }
+
+  /**
+   * The indexing exclusion globs of the workspace folder that holds
+   * `filePath`
+   */
+  indexingExcludePatternsFor(filePath: string): string[] {
+    return (
+      this.configFor(filePath).indexingExcludePatterns ??
+      DEFAULT_INCLUDE_CONFIG.indexingExcludePatterns ??
+      []
+    );
   }
 
   /**
@@ -318,6 +333,13 @@ export default class IncludeResolver {
         ...userExcludePatterns,
       ];
     }
+
+    config.indexingExcludePatterns = [
+      ...new Set([
+        ...(DEFAULT_INCLUDE_CONFIG.indexingExcludePatterns ?? []),
+        ...userExcludePatterns,
+      ]),
+    ];
 
     // Try to load from c_cpp_properties.json
     const cppPropertiesPath = path.join(

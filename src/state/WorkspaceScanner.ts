@@ -70,7 +70,10 @@ export default class WorkspaceScanner {
 
     try {
       for (const folder of folders) {
-        await this.indexFolder(folder.uri.fsPath);
+        const root = folder.uri.fsPath;
+        const excludePatterns =
+          this.includeResolver.indexingExcludePatternsFor(root);
+        await this.indexFolder(root, root, excludePatterns);
       }
 
       const stats = getStats();
@@ -87,9 +90,14 @@ export default class WorkspaceScanner {
   }
 
   /**
-   * Recursively index a folder for .cnx files
+   * Recursively index a folder for .cnx files, skipping paths excluded by
+   * the workspace folder's indexing patterns
    */
-  private async indexFolder(folderPath: string): Promise<void> {
+  private async indexFolder(
+    folderPath: string,
+    folderRoot: string,
+    excludePatterns: string[],
+  ): Promise<void> {
     try {
       const entries = fs.readdirSync(folderPath, { withFileTypes: true });
 
@@ -97,12 +105,12 @@ export default class WorkspaceScanner {
         const fullPath = path.join(folderPath, entry.name);
 
         // Skip excluded patterns
-        if (this.isExcluded(fullPath)) {
+        if (this.isExcluded(fullPath, folderRoot, excludePatterns)) {
           continue;
         }
 
         if (entry.isDirectory()) {
-          await this.indexFolder(fullPath);
+          await this.indexFolder(fullPath, folderRoot, excludePatterns);
         } else if (entry.isFile() && entry.name.endsWith(".cnx")) {
           await this.indexFile(vscode.Uri.file(fullPath));
         }
@@ -244,19 +252,90 @@ export default class WorkspaceScanner {
   }
 
   /**
-   * Check if a path should be excluded from indexing
+   * Check if a path should be excluded from indexing, matching each glob
+   * against path segments relative to the workspace folder
    */
-  private isExcluded(filePath: string): boolean {
-    for (const pattern of this.config.excludePatterns) {
-      // Simple glob matching
-      if (pattern.includes("**/")) {
-        const suffix = pattern.replace("**/", "");
-        if (filePath.includes(suffix.replace("/**", ""))) {
-          return true;
-        }
+  private isExcluded(
+    filePath: string,
+    folderRoot: string,
+    patterns: string[],
+  ): boolean {
+    const relative = path
+      .relative(folderRoot, filePath)
+      .split(path.sep)
+      .join("/");
+    const segments = relative.split("/").filter(Boolean);
+
+    for (const pattern of patterns) {
+      const patternSegments = pattern
+        .replace(/\\/g, "/")
+        .split("/")
+        .filter(Boolean);
+      if (
+        patternSegments.length > 0 &&
+        WorkspaceScanner.matchesSegments(segments, patternSegments)
+      ) {
+        return true;
       }
     }
     return false;
+  }
+
+  /** Match path segments against glob pattern segments, including `**` */
+  private static matchesSegments(
+    segments: string[],
+    patternSegments: string[],
+  ): boolean {
+    let previous = new Array<boolean>(segments.length + 1).fill(false);
+    previous[0] = true;
+
+    for (const part of patternSegments) {
+      const current = new Array<boolean>(segments.length + 1).fill(false);
+      if (part === "**") {
+        current[0] = previous[0];
+        for (let i = 1; i <= segments.length; i++) {
+          current[i] = previous[i] || current[i - 1];
+        }
+      } else {
+        for (let i = 1; i <= segments.length; i++) {
+          current[i] =
+            previous[i - 1] &&
+            WorkspaceScanner.matchesSegment(segments[i - 1], part);
+        }
+      }
+      previous = current;
+    }
+
+    return previous[segments.length];
+  }
+
+  /** Match one path segment against a glob segment with `*` and `?` */
+  private static matchesSegment(segment: string, pattern: string): boolean {
+    let s = 0;
+    let p = 0;
+    let star = -1;
+    let matched = 0;
+
+    while (s < segment.length) {
+      if (
+        p < pattern.length &&
+        (pattern[p] === "?" || pattern[p] === segment[s])
+      ) {
+        s++;
+        p++;
+      } else if (p < pattern.length && pattern[p] === "*") {
+        star = p++;
+        matched = s;
+      } else if (star !== -1) {
+        p = star + 1;
+        s = ++matched;
+      } else {
+        return false;
+      }
+    }
+
+    while (p < pattern.length && pattern[p] === "*") p++;
+    return p === pattern.length;
   }
 
   /**

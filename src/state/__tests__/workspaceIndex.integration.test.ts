@@ -4,7 +4,11 @@
  * Validates caching, include dependency tracking, and cross-file symbol lookup.
  */
 
-import { afterAll, afterEach, beforeAll, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import * as vscode from "vscode";
 import {
   describeIntegration,
   startServerClient,
@@ -152,6 +156,56 @@ describeIntegration("WorkspaceIndex Integration", () => {
     for (const sym of includedSymbols) {
       expect(sym.sourceFile).toBeDefined();
       expect(sym.sourceFile).toContain("driver.cnx");
+    }
+  });
+
+  it("applies each workspace folder's indexing exclusions to its own files", async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "cnx-exclude-"));
+    const first = path.join(root, "first");
+    const second = path.join(root, "second");
+    const firstGenerated = path.join(first, "generated", "board.cnx");
+    const secondGenerated = path.join(second, "generated", "board.cnx");
+
+    fs.mkdirSync(path.dirname(firstGenerated), { recursive: true });
+    fs.mkdirSync(path.dirname(secondGenerated), { recursive: true });
+    fs.writeFileSync(path.join(first, "main.cnx"), "u32 firstMain <- 0;\n");
+    fs.writeFileSync(path.join(second, "main.cnx"), "u32 secondMain <- 0;\n");
+    fs.writeFileSync(firstGenerated, "u32 generatedFirst <- 0;\n");
+    fs.writeFileSync(secondGenerated, "u32 generatedSecond <- 0;\n");
+
+    const editor = vscode as unknown as typeof import("../../__mocks__/vscode");
+    const original = editor.workspace.getConfiguration;
+    const spy = vi
+      .spyOn(editor.workspace, "getConfiguration")
+      .mockImplementation((_section?: string, scope?: unknown) => {
+        const rootPath = (scope as { fsPath?: string } | undefined)?.fsPath;
+        return {
+          get: (key: string, defaultValue?: unknown) =>
+            key === "indexing.excludePatterns" && rootPath === first
+              ? ["**/generated/**"]
+              : defaultValue,
+        } as never;
+      });
+
+    try {
+      const index = createWorkspaceIndex(client);
+      await index.initialize([
+        { uri: vscode.Uri.file(first), name: "first", index: 0 },
+        { uri: vscode.Uri.file(second), name: "second", index: 1 },
+      ]);
+      const internals = getWorkspaceInternals(index);
+      await vi.waitFor(() =>
+        expect(internals.cache.has(vscode.Uri.file(secondGenerated))).toBe(
+          true,
+        ),
+      );
+
+      expect(internals.cache.has(vscode.Uri.file(firstGenerated))).toBe(false);
+      expect(index.getStats().filesIndexed).toBe(3);
+    } finally {
+      spy.mockRestore();
+      editor.workspace.getConfiguration = original;
+      fs.rmSync(root, { recursive: true, force: true });
     }
   });
 
