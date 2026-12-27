@@ -162,30 +162,47 @@ export default class WorkspaceIndex {
   }
 
   /**
-   * Get all symbols from files directly included by a file.
-   * Note: Only returns symbols from direct includes, not transitive
-   * (A includes B includes C -- A won't see C's symbols). This is
-   * sufficient for typical cnx projects with shallow include trees.
+   * Get all symbols a file can see through its includes: the files it
+   * includes and, through them, the files those include. cnx accepts a name
+   * that is reached through an include of an include.
+   * Never the file's own symbols, also when an include leads back to it: the
+   * index holds the saved file, and the caller holds the live document.
    * @param uri The source file to check includes for
    */
   getIncludedSymbols(uri: vscode.Uri): ISymbolInfo[] {
-    const includedPaths =
-      this.scanner.includeDependencies.get(uri.fsPath) || [];
     const symbols: ISymbolInfo[] = [];
+    this.collectIncludedSymbols(
+      uri.fsPath,
+      new Set<string>([uri.fsPath]),
+      symbols,
+    );
+    return symbols;
+  }
 
+  /**
+   * Add the symbols of every file that `filePath` includes, and of the files
+   * those include, each file once
+   */
+  private collectIncludedSymbols(
+    filePath: string,
+    visitedPaths: Set<string>,
+    symbols: ISymbolInfo[],
+  ): void {
+    const includedPaths = this.scanner.includeDependencies.get(filePath) ?? [];
     for (const includedPath of includedPaths) {
-      const includedUri = vscode.Uri.file(includedPath);
+      if (visitedPaths.has(includedPath)) continue;
+      visitedPaths.add(includedPath);
+
       // .cnx includes are stored in the main cache, others in headerCache
       const targetCache = includedPath.endsWith(".cnx")
         ? this.cache
         : this.headerCache;
-      const entry = targetCache.get(includedUri);
+      const entry = targetCache.get(vscode.Uri.file(includedPath));
       if (entry) {
         symbols.push(...entry.symbols);
       }
+      this.collectIncludedSymbols(includedPath, visitedPaths, symbols);
     }
-
-    return symbols;
   }
 
   /**

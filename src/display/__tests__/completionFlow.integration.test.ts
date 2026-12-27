@@ -285,6 +285,58 @@ describeIntegration("Completion Flow Integration", () => {
   });
 
   // ==========================================================================
+  // Only what the document can see: its own text and the files it includes
+  // ==========================================================================
+
+  describeIntegration("files the document does not include", () => {
+    /** Index main.cnx and other.cnx as saved, then complete in main.cnx */
+    const membersInMain = async (
+      chain: string[],
+      liveContent?: string,
+    ): Promise<string[]> => {
+      index = createWorkspaceIndex(client);
+      await initializeWithFixtureDir(index, "unrelated-files");
+      provider = new CnxCompletionProvider(new SymbolResolver(index), index);
+
+      const main = loadFixture("unrelated-files", "main.cnx");
+      const other = loadFixture("unrelated-files", "other.cnx");
+      await index.getSymbolsForFileAsync(main.uri);
+      await index.getSymbolsForFileAsync(other.uri);
+
+      const live = await client.parseSymbols(
+        liveContent ?? main.content,
+        main.fsPath,
+      );
+      return completionNames(
+        getMemberCompletions(
+          provider,
+          live.symbols,
+          chain,
+          null,
+          "run",
+          main.uri,
+        ),
+      );
+    };
+
+    it("Motor. leaves out the Motor of a file that is not included", async () => {
+      expect(await membersInMain(["Motor"])).toEqual(["start", "stop"]);
+    });
+
+    it("Motor. leaves out a member deleted from the unsaved document", async () => {
+      const { content } = loadFixture("unrelated-files", "main.cnx");
+      const unsaved = content.replace("  public void stop() { }\n", "");
+      expect(unsaved).not.toContain("stop");
+
+      expect(await membersInMain(["Motor"], unsaved)).toEqual(["start"]);
+    });
+
+    it("gearbox. shows nothing for a variable of a file that is not included", async () => {
+      expect(await membersInMain(["gearbox"])).toEqual([]);
+    });
+  });
+
+  // ==========================================================================
   // global. completions
   // ==========================================================================
 

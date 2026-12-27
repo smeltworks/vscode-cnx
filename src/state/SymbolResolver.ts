@@ -47,6 +47,9 @@ export default class SymbolResolver {
    *  - the whole dot-chain before the word, walked as completion walks it
    *  - `this` → current scope, `global` → top-level
    *  - local-first, then workspace fallback
+   *
+   * Hover and go to definition still take the first match in the whole
+   * workspace index, which depends on the order of indexing: issue #38.
    */
   resolveAtPosition(
     lineText: string,
@@ -64,12 +67,11 @@ export default class SymbolResolver {
       return this.resolveWithoutParent(word, localSymbols, documentUri);
     }
 
-    const parentId = this.resolveChain(
+    const parentId = SymbolResolver.walkChain(
       chain,
       documentSource,
       cursorLine,
-      localSymbols,
-      documentUri,
+      this.workspaceSymbols(localSymbols, documentUri),
     );
     if (!parentId) {
       return undefined;
@@ -151,7 +153,9 @@ export default class SymbolResolver {
    * Walk a dot-chain (e.g. `["this", "GPIO7", "DataRegister"]`) and return
    * the final parent name that can be used for member lookup.
    *
-   * Ported from CompletionProvider.resolveChainedAccess().
+   * For completion: the chain is walked through what the document can see,
+   * which is its own symbols and those of the files it includes. A symbol of
+   * any other file is not a name cnx would accept here.
    */
   resolveChain(
     chain: string[],
@@ -159,6 +163,23 @@ export default class SymbolResolver {
     cursorLine: number,
     localSymbols: ISymbolInfo[],
     documentUri: vscode.Uri,
+  ): string | null {
+    return SymbolResolver.walkChain(
+      chain,
+      documentSource,
+      cursorLine,
+      this.visibleSymbols(localSymbols, documentUri),
+    );
+  }
+
+  /**
+   * Walk a dot-chain through the given symbols
+   */
+  private static walkChain(
+    chain: string[],
+    documentSource: string,
+    cursorLine: number,
+    allSymbols: ISymbolInfo[],
   ): string | null {
     if (chain.length === 0) return null;
 
@@ -175,9 +196,6 @@ export default class SymbolResolver {
 
     let currentParent = startResult.parent;
     const { startIndex } = startResult;
-
-    // Merge local + workspace symbols for lookup
-    const allSymbols = this.mergeSymbols(localSymbols, documentUri);
 
     for (let i = startIndex; i < chain.length; i++) {
       const memberName = chain[i];
@@ -218,10 +236,13 @@ export default class SymbolResolver {
   // --------------------------------------------------------------------------
 
   /**
-   * Return all symbols whose `parentId` matches `parentName`.
-   * Merges local symbols, workspace symbols, and included-file symbols.
-   * Deduplicates by id so the same symbol from multiple sources
-   * is only returned once.
+   * Return all symbols whose `parentId` matches `parentName`, from what the
+   * document can see: its own symbols, then those of the files it includes.
+   * Deduplicates by id so the same symbol from two sources is returned once.
+   *
+   * The workspace index is not searched: it would add the members of every
+   * other file that declares the same name, and the saved copy of this
+   * document, which still has members the unsaved text has deleted.
    */
   findMembers(
     parentName: string,
@@ -231,34 +252,11 @@ export default class SymbolResolver {
     const seen = new Set<string>();
     const result: ISymbolInfo[] = [];
 
-    const add = (sym: ISymbolInfo): void => {
+    for (const sym of this.visibleSymbols(localSymbols, documentUri)) {
       const key = sym.id ?? sym.fullName;
-      if (seen.has(key)) return;
+      if (sym.parentId !== parentName || seen.has(key)) continue;
       seen.add(key);
       result.push(sym);
-    };
-
-    // Local symbols first (higher priority)
-    for (const sym of localSymbols) {
-      if (sym.parentId === parentName) {
-        add(sym);
-      }
-    }
-
-    if (this.workspaceIndex) {
-      // Workspace-wide symbols
-      for (const sym of this.workspaceIndex.getAllSymbols()) {
-        if (sym.parentId === parentName) {
-          add(sym);
-        }
-      }
-
-      // Included file symbols
-      for (const sym of this.workspaceIndex.getIncludedSymbols(documentUri)) {
-        if (sym.parentId === parentName) {
-          add(sym);
-        }
-      }
     }
 
     return result;
@@ -269,11 +267,27 @@ export default class SymbolResolver {
   // --------------------------------------------------------------------------
 
   /**
-   * Combine local symbols with workspace and included symbols for chain walking.
-   * Local symbols take precedence (they appear first in the merged array,
-   * and findSymbolByName returns the first match).
+   * What the document can see: its own symbols, then those of the files it
+   * includes. The document's symbols come first, so they win a name lookup.
    */
-  private mergeSymbols(
+  private visibleSymbols(
+    localSymbols: ISymbolInfo[],
+    documentUri: vscode.Uri,
+  ): ISymbolInfo[] {
+    if (!this.workspaceIndex) return localSymbols;
+
+    return [
+      ...localSymbols,
+      ...this.workspaceIndex.getIncludedSymbols(documentUri),
+    ];
+  }
+
+  /**
+   * The document's own symbols, then every symbol of the workspace and of
+   * the document's includes. The document's symbols come first, so they win
+   * a name lookup.
+   */
+  private workspaceSymbols(
     localSymbols: ISymbolInfo[],
     documentUri: vscode.Uri,
   ): ISymbolInfo[] {

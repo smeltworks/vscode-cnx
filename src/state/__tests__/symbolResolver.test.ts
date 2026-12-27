@@ -684,6 +684,51 @@ describe("SymbolResolver", () => {
       expect(result).toBe("Teensy4__GPIO7__DataRegister");
     });
 
+    describe("a variable declared in another file", () => {
+      const otherFile = "/project/other.cnx";
+      const gearbox: ISymbolInfo[] = [
+        makeSymbol({
+          name: "Gearbox",
+          fullName: "Gearbox",
+          kind: "struct",
+          sourceFile: otherFile,
+        }),
+        makeSymbol({
+          name: "gearbox",
+          fullName: "gearbox",
+          kind: "variable",
+          type: "Gearbox",
+          sourceFile: otherFile,
+        }),
+      ];
+      const walk = (index: WorkspaceIndex): string | null =>
+        new SymbolResolver(index).resolveChain(
+          ["gearbox"],
+          "",
+          0,
+          [],
+          Uri.file("/project/main.cnx"),
+        );
+
+      it("is walked to its type when the document includes that file", () => {
+        const index = makeMockWorkspaceIndex({
+          getAllSymbols: () => gearbox,
+          getIncludedSymbols: () => gearbox,
+        });
+
+        expect(walk(index)).toBe("Gearbox");
+      });
+
+      it("is not walked when the document does not include that file", () => {
+        const index = makeMockWorkspaceIndex({
+          getAllSymbols: () => gearbox,
+          getIncludedSymbols: () => [],
+        });
+
+        expect(walk(index)).toBe("gearbox");
+      });
+    });
+
     it("does not take a chain's first name from a scope the cursor is not in", () => {
       // `point` is a local of main(), which the server does not report.
       // Display.point is another scope's member and must not stand in for it.
@@ -980,7 +1025,7 @@ describe("SymbolResolver", () => {
       expect(result.map((s) => s.name).sort()).toEqual(["off", "on"]);
     });
 
-    it("merges local + workspace symbols", () => {
+    it("leaves out members declared in a file the document does not include", () => {
       const workspaceMembers: ISymbolInfo[] = [
         makeSymbol({
           name: "remoteMethod",
@@ -1014,9 +1059,7 @@ describe("SymbolResolver", () => {
         Uri.file("/test/file.cnx"),
       );
 
-      expect(result).toHaveLength(2);
-      const names = result.map((s) => s.name).sort();
-      expect(names).toEqual(["localMethod", "remoteMethod"]);
+      expect(result.map((s) => s.name)).toEqual(["localMethod"]);
     });
 
     it("returns empty array when no matches", () => {
@@ -1055,7 +1098,7 @@ describe("SymbolResolver", () => {
       expect(result[0].name).toBe("includedFn");
     });
 
-    it("deduplicates symbols that appear in both local and workspace", () => {
+    it("deduplicates symbols that appear in both the document and an include", () => {
       const sharedSymbol = makeSymbol({
         name: "toggle",
         fullName: "LED_toggle",
@@ -1064,18 +1107,17 @@ describe("SymbolResolver", () => {
         line: 5,
       });
 
-      const workspaceVersion = makeSymbol({
+      const includedVersion = makeSymbol({
         name: "toggle",
         fullName: "LED_toggle",
         kind: "function",
         parent: "LED",
         line: 5,
-        sourceFile: "/test/file.cnx",
+        sourceFile: "/test/led.cnx",
       });
 
       const mockWI = makeMockWorkspaceIndex({
-        getAllSymbols: vi.fn().mockReturnValue([workspaceVersion]),
-        getIncludedSymbols: vi.fn().mockReturnValue([]),
+        getIncludedSymbols: vi.fn().mockReturnValue([includedVersion]),
       });
       const resolver = new SymbolResolver(mockWI);
 
