@@ -667,7 +667,7 @@ describe("SymbolResolver", () => {
       const result = new SymbolResolver(null).resolveAtPosition(
         "Motor.Config settings <- {speed: 10};",
         "speed",
-        { startCharacter: 27 },
+        { startCharacter: 26 },
         source,
         4,
         localSymbols,
@@ -676,6 +676,102 @@ describe("SymbolResolver", () => {
 
       expect(result?.parentId).toBe("Motor.Config");
       expect(result?.line).toBe(2);
+    });
+
+    it("resolves an initializer value as an ordinary name, not a field label", () => {
+      const line = "Config settings <- {speed: defaultSpeed};";
+      const source = [
+        "struct Config { u32 speed; u32 defaultSpeed; }",
+        "u32 defaultSpeed <- 10;",
+        line,
+      ].join("\n");
+      const localSymbols: ISymbolInfo[] = [
+        makeSymbol({
+          name: "Config",
+          fullName: "Config",
+          id: "Config",
+          kind: "struct",
+          line: 1,
+        }),
+        makeSymbol({
+          name: "speed",
+          fullName: "Config.speed",
+          kind: "field",
+          parent: "Config",
+          parentId: "Config",
+          line: 1,
+        }),
+        makeSymbol({
+          name: "defaultSpeed",
+          fullName: "Config.defaultSpeed",
+          kind: "field",
+          parent: "Config",
+          parentId: "Config",
+          line: 1,
+        }),
+        makeSymbol({
+          name: "defaultSpeed",
+          fullName: "defaultSpeed",
+          id: "defaultSpeed",
+          kind: "variable",
+          type: "u32",
+          line: 2,
+        }),
+        makeSymbol({
+          name: "settings",
+          fullName: "settings",
+          id: "settings",
+          kind: "variable",
+          type: "Config",
+          line: 3,
+        }),
+      ];
+      const result = new SymbolResolver(null).resolveAtPosition(
+        line,
+        "defaultSpeed",
+        { startCharacter: line.indexOf("defaultSpeed") },
+        source,
+        2,
+        localSymbols,
+        Uri.file("/test/file.cnx"),
+      );
+
+      expect(result?.id).toBe("defaultSpeed");
+      expect(result?.parentId).toBeUndefined();
+      expect(result?.line).toBe(2);
+    });
+
+    it("resolves a bare register member inside a one-line register", () => {
+      const source = "register Timer { 0x00 rw u32 COUNT, }";
+      const localSymbols: ISymbolInfo[] = [
+        makeSymbol({
+          name: "Timer",
+          fullName: "Timer",
+          id: "Timer",
+          kind: "register",
+          line: 1,
+        }),
+        makeSymbol({
+          name: "COUNT",
+          fullName: "Timer.COUNT",
+          id: "Timer.COUNT",
+          kind: "registerMember",
+          parent: "Timer",
+          parentId: "Timer",
+          line: 1,
+        }),
+      ];
+      const result = new SymbolResolver(null).resolveAtPosition(
+        source,
+        "COUNT",
+        { startCharacter: source.indexOf("COUNT") },
+        source,
+        0,
+        localSymbols,
+        Uri.file("/test/file.cnx"),
+      );
+
+      expect(result?.parentId).toBe("Timer");
     });
 
     it("does not resolve an unknown initializer label to another symbol", () => {

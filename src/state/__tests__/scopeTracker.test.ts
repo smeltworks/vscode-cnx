@@ -47,6 +47,26 @@ describe("ScopeTracker.getCurrentScope", () => {
     );
     expect(ScopeTracker.getCurrentScope(source, 1)).toBeNull();
   });
+
+  it("keeps a one-line scope open before its closing brace", () => {
+    const source = "scope Driver { u32 level <- 0; }";
+    expect(
+      ScopeTracker.getCurrentScope(source, 0, source.indexOf("level")),
+    ).toBe("Driver");
+    expect(ScopeTracker.getCurrentScope(source, 0, source.length)).toBeNull();
+  });
+});
+
+describe("ScopeTracker.getCurrentRegister", () => {
+  it("keeps a one-line register open before its closing brace", () => {
+    const source = "register Timer { 0x00 rw u32 COUNT, }";
+    expect(
+      ScopeTracker.getCurrentRegister(source, 0, source.indexOf("COUNT")),
+    ).toBe("Timer");
+    expect(
+      ScopeTracker.getCurrentRegister(source, 0, source.length),
+    ).toBeNull();
+  });
 });
 
 describe("ScopeTracker.getCurrentFunction", () => {

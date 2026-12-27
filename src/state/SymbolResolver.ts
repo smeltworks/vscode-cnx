@@ -116,6 +116,7 @@ export default class SymbolResolver {
       documentSource,
       cursorLine,
       this.visibleSymbols(localSymbols, documentUri, documentSource),
+      wordRange.startCharacter,
     );
     if (!parentId) {
       return undefined;
@@ -190,12 +191,17 @@ export default class SymbolResolver {
 
     const ordinaryParents = topLevelOnly
       ? []
-      : SymbolResolver.bareParents(source, cursorLine);
+      : SymbolResolver.bareParents(
+          source,
+          cursorLine,
+          wordRange.startCharacter,
+        );
     const initializerParent = topLevelOnly
       ? undefined
       : SymbolResolver.initializerParent(
           source,
           cursorLine,
+          word,
           wordRange,
           visibleSymbols,
           ordinaryParents,
@@ -221,9 +227,21 @@ export default class SymbolResolver {
    * Parent ids a bare name can belong to at the cursor: a register and its
    * scope, the current scope, or a top-level register.
    */
-  private static bareParents(source: string, cursorLine: number): string[] {
-    const scope = ScopeTracker.getCurrentScope(source, cursorLine);
-    const register = ScopeTracker.getCurrentRegister(source, cursorLine);
+  private static bareParents(
+    source: string,
+    cursorLine: number,
+    cursorCharacter?: number,
+  ): string[] {
+    const scope = ScopeTracker.getCurrentScope(
+      source,
+      cursorLine,
+      cursorCharacter,
+    );
+    const register = ScopeTracker.getCurrentRegister(
+      source,
+      cursorLine,
+      cursorCharacter,
+    );
     const parents: string[] = [];
     if (scope && register) parents.push(`${scope}.${register}`);
     if (register) parents.push(register);
@@ -238,6 +256,7 @@ export default class SymbolResolver {
   private static initializerParent(
     source: string,
     cursorLine: number,
+    word: string,
     wordRange: IWordRange,
     visibleSymbols: ISymbolInfo[],
     parents: string[],
@@ -250,6 +269,19 @@ export default class SymbolResolver {
 
     const brace = before.lastIndexOf("{");
     if (brace < arrow || before.indexOf("}", brace) !== -1) return undefined;
+
+    // Only the label token, not a value expression: `label: value`
+    const afterWord = lineText
+      .substring(wordRange.startCharacter + word.length)
+      .trimStart();
+    if (!afterWord.startsWith(":")) return undefined;
+    const delimiter = Math.max(
+      before.lastIndexOf("{"),
+      before.lastIndexOf(","),
+    );
+    if (delimiter < 0 || before.substring(delimiter + 1).trim() !== "") {
+      return undefined;
+    }
 
     const variableName = extractTrailingWord(
       before.substring(0, arrow).trimEnd(),
@@ -290,12 +322,14 @@ export default class SymbolResolver {
     localSymbols: ISymbolInfo[],
     documentUri: vscode.Uri,
     includeSource?: string,
+    cursorCharacter?: number,
   ): string | null {
     return SymbolResolver.walkChain(
       chain,
       documentSource,
       cursorLine,
       this.visibleSymbols(localSymbols, documentUri, includeSource),
+      cursorCharacter,
     );
   }
 
@@ -307,12 +341,14 @@ export default class SymbolResolver {
     documentSource: string,
     cursorLine: number,
     allSymbols: ISymbolInfo[],
+    cursorCharacter?: number,
   ): string | null {
     if (chain.length === 0) return null;
 
     const currentScope = ScopeTracker.getCurrentScope(
       documentSource,
       cursorLine,
+      cursorCharacter,
     );
 
     const startResult = resolveChainStart(chain[0], currentScope);
