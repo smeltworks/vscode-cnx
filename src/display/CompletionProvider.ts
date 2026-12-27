@@ -109,13 +109,9 @@ const ACCESS_MODIFIERS = ["rw", "ro", "wo", "w1c", "w0c", "w1s"];
 const ACCESS_MODIFIER_BEFORE_CURSOR = new RegExp(
   `\\s(?:${ACCESS_MODIFIERS.join("|")})\\s+$`,
 );
-// "type" is a C header's typedef (parseCHeader); parseSymbols never sends it
-const REGISTER_MEMBER_USER_TYPE_KINDS = new Set([
-  "bitmap",
-  "enum",
-  "struct",
-  "type",
-]);
+// The kinds that name a type the program declares. "type" is a C header's
+// typedef (parseCHeader); parseSymbols never sends it
+const USER_TYPE_KINDS = new Set(["bitmap", "enum", "struct", "type"]);
 const OFFSET_CONTINUES = /[-+*/%&|^~<>(!:]$/;
 const ACCESS_MODIFIER_WORD = new RegExp(
   `\\b(?:${ACCESS_MODIFIERS.join("|")})\\b`,
@@ -335,17 +331,17 @@ function isBareNameOfInclude(
 }
 
 /**
- * The items with each label once, the first one kept. parseCHeader sends a
- * typedef'd struct twice, as "struct" and as "type".
+ * The symbols with each type once. parseCHeader sends a typedef'd struct as
+ * a "struct" and as a "type", and one that is declared before its body as a
+ * "struct" twice. Only records of a type are dropped: C keeps a struct's tag
+ * apart from other names, so `struct stat` and the function `stat` both stay.
  */
-function uniqueByLabel(
-  items: vscode.CompletionItem[],
-): vscode.CompletionItem[] {
-  const labels = new Set<string>();
-  return items.filter((item) => {
-    const label = String(item.label);
-    if (labels.has(label)) return false;
-    labels.add(label);
+function withoutRepeatedTypes<T extends ISymbolInfo>(symbols: T[]): T[] {
+  const typeNames = new Set<string>();
+  return symbols.filter((symbol) => {
+    if (!USER_TYPE_KINDS.has(symbol.kind)) return true;
+    if (typeNames.has(symbol.name)) return false;
+    typeNames.add(symbol.name);
     return true;
   });
 }
@@ -726,16 +722,17 @@ export default class CnxCompletionProvider
   ): vscode.CompletionItem[] {
     const isMemberType = (s: ISymbolInfo): boolean =>
       (!s.parentId || s.parentId === currentScope) &&
-      REGISTER_MEMBER_USER_TYPE_KINDS.has(s.kind);
+      USER_TYPE_KINDS.has(s.kind);
     const included = this.workspaceIndex?.getIncludedSymbols(documentUri) ?? [];
-    const items = [
+    return [
       ...this.getTypeCompletions().filter(
         (item) => !/^bitmap\d+$/.test(String(item.label)),
       ),
       ...symbols.filter(isMemberType).map(createSymbolCompletion),
-      ...included.filter(isMemberType).map(createIncludedSymbolCompletion),
+      ...withoutRepeatedTypes(included.filter(isMemberType)).map(
+        createIncludedSymbolCompletion,
+      ),
     ];
-    return uniqueByLabel(items);
   }
 
   /**
@@ -810,12 +807,13 @@ export default class CnxCompletionProvider
     // Add the symbols of included files that can be written by a bare name
     if (this.workspaceIndex && documentUri) {
       const included = this.workspaceIndex.getIncludedSymbols(documentUri);
-      for (const sym of included.filter(isBareNameOfInclude)) {
+      const bareNames = included.filter(isBareNameOfInclude);
+      for (const sym of withoutRepeatedTypes(bareNames)) {
         items.push(createIncludedSymbolCompletion(sym));
       }
     }
 
-    return uniqueByLabel(items);
+    return items;
   }
 
   /**

@@ -939,11 +939,11 @@ describe("global keyword completions", () => {
 describe("plain completion of an included file's symbols", () => {
   const DOCUMENT = "/project/main.cnx";
 
-  /** The labels offered at `u32 x <- ` in a file with these includes */
-  const labelsWith = async (
+  /** The items offered at `u32 x <- ` in a file with these includes */
+  const itemsWith = async (
     includes: Record<string, { symbols: object[]; includes?: string[] }>,
     directIncludes: string[],
-  ): Promise<string[]> => {
+  ): Promise<vscode.CompletionItem[]> => {
     WorkspaceIndex.getInstance().dispose();
     const index = WorkspaceIndex.getInstance();
     const internals = index as unknown as {
@@ -986,11 +986,17 @@ describe("plain completion of an included file's symbols", () => {
         editor.createMockCancellationToken() as never,
         editor.createMockCompletionContext() as never,
       );
-      return items.map((item) => String(item.label));
+      return items;
     } finally {
       index.dispose();
     }
   };
+
+  /** The labels offered at `u32 x <- ` in a file with these includes */
+  const labelsWith = async (
+    ...setup: Parameters<typeof itemsWith>
+  ): Promise<string[]> =>
+    (await itemsWith(...setup)).map((item) => String(item.label));
 
   // What parseSymbols sends for
   // `scope Motor { public u8 speed <- 0; public enum State { IDLE } }`
@@ -1073,7 +1079,9 @@ describe("plain completion of an included file's symbols", () => {
     expect(labels).toContain("MODE_RUN");
   });
 
-  // parseCHeader sends `typedef struct { int a; } Pair;` as a struct and a type
+  // parseCHeader sends `typedef struct { int a; } Pair;` as a struct and a
+  // type, and `typedef struct Node Node; struct Node { int value; };` as a
+  // struct, a type and a struct
   it("offers a C header's typedef'd struct once", async () => {
     const labels = await labelsWith(
       {
@@ -1081,6 +1089,9 @@ describe("plain completion of an included file's symbols", () => {
           symbols: [
             { name: "Pair", fullName: "Pair", kind: "struct" },
             { name: "Pair", fullName: "Pair", kind: "type" },
+            { name: "Node", fullName: "Node", kind: "struct" },
+            { name: "Node", fullName: "Node", kind: "type" },
+            { name: "Node", fullName: "Node", kind: "struct" },
           ],
         },
       },
@@ -1088,5 +1099,32 @@ describe("plain completion of an included file's symbols", () => {
     );
 
     expect(labels.filter((label) => label === "Pair")).toEqual(["Pair"]);
+    expect(labels.filter((label) => label === "Node")).toEqual(["Node"]);
+  });
+
+  // C keeps struct tags apart from other names: `struct stat` and `stat()`.
+  // parseCHeader sends `struct status { int code; }; int status(void);` so
+  it("offers a C header's function that shares its name with a struct", async () => {
+    const items = await itemsWith(
+      {
+        "/project/api.h": {
+          symbols: [
+            { name: "status", fullName: "status", kind: "struct" },
+            {
+              name: "status",
+              fullName: "status",
+              kind: "function",
+              type: "int",
+            },
+          ],
+        },
+      },
+      ["/project/api.h"],
+    );
+
+    const inserted = items
+      .filter((item) => item.label === "status")
+      .map((item) => item.insertText ?? item.label);
+    expect(inserted).toEqual(["status", "status()"]);
   });
 });
