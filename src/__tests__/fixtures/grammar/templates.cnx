@@ -42,6 +42,12 @@ FlexCAN_T4<CAN1, // controller; bus
     RX_SIZE_256, TX_SIZE_16
 > can4;
 
+void use(
+    FlexCAN_T4<CAN1,
+        RX_SIZE_256, TX_SIZE_16> bus
+) {
+}
+
 FlexCAN_T4<CAN1,
     RX_SIZE_256,
     TX_SIZE_16

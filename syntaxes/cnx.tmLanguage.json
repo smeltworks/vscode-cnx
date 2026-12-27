@@ -7,6 +7,7 @@
     { "include": "#preprocessor" },
     { "include": "#registers" },
     { "include": "#bitmaps" },
+    { "include": "#parameter-parens" },
     { "include": "#expression-parens" },
     { "include": "#template-types" },
     { "include": "#scope-access" },
@@ -335,6 +336,26 @@
           "patterns": [
             { "include": "#comments" },
             { "include": "#template-argument" }
+          ]
+        }
+      ]
+    },
+    "parameter-parens": {
+      "patterns": [
+        {
+          "begin": "(?<=\\b(?:u8|u16|u32|u64|i8|i16|i32|i64|f32|f64|bool|void|string|ISR|[A-Z][A-Za-z0-9_]*)\\s+[A-Za-z_][A-Za-z0-9_]*\\s*)\\(",
+          "end": "\\)",
+          "patterns": [
+            { "include": "#comments" },
+            { "include": "#expression-parens" },
+            { "include": "#template-types" },
+            { "include": "#scope-access" },
+            { "include": "#c-interop" },
+            { "include": "#keywords" },
+            { "include": "#types" },
+            { "include": "#operators" },
+            { "include": "#literals" },
+            { "include": "#strings" }
           ]
         }
       ]
