@@ -67,6 +67,13 @@ describe("WorkspaceScanner indexing exclusion globs", () => {
     expect(excluded("a/output.cnx", pattern)).toBe(false);
   });
 
+  it("does not let an unmatched bracket span path segments", () => {
+    const pattern = "**/{reports[,dist}/out[0-9]/**";
+    expect(excluded("reports[/out1/file.cnx", pattern)).toBe(true);
+    expect(excluded("dist/out1/file.cnx", pattern)).toBe(true);
+    expect(excluded("other/out1/file.cnx", pattern)).toBe(false);
+  });
+
   it("matches star and question-mark wildcards within a segment", () => {
     expect(excluded("src/file.cnx", "**/*.cnx")).toBe(true);
     expect(excluded("src/a1.cnx", "**/a?.cnx")).toBe(true);

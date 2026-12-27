@@ -447,7 +447,10 @@ export default class WorkspaceScanner {
     let close = open + 1;
     if (pattern[close] === "!" || pattern[close] === "^") close++;
     if (pattern[close] === "]") close++;
-    while (close < pattern.length && pattern[close] !== "]") close++;
+    while (close < pattern.length && pattern[close] !== "]") {
+      if (pattern[close] === "/" || pattern[close] === "\\") return -1;
+      close++;
+    }
     return close < pattern.length ? close : -1;
   }
 
