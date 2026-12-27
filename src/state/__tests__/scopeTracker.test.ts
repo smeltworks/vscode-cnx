@@ -107,6 +107,24 @@ u32 globalVar;`;
     expect(ScopeTracker.getCurrentScope(source, 1)).toBeNull();
   });
 
+  it("ignores a brace inside a string literal", () => {
+    const source = [
+      "scope Motor {",
+      "  public void f() {",
+      '    string<32> msg <- "/* missing } */";',
+      "  }",
+      "",
+      "  public void g() {",
+      "    this.",
+      "  }",
+      "}",
+    ].join("\n");
+    expect(ScopeTracker.getCurrentScope(source, 2)).toBe("Motor");
+    expect(ScopeTracker.getCurrentFunction(source, 2)).toBe("f");
+    expect(ScopeTracker.getCurrentScope(source, 6)).toBe("Motor");
+    expect(ScopeTracker.getCurrentFunction(source, 6)).toBe("g");
+  });
+
   it("ignores a brace in a block comment that starts on an earlier line", () => {
     const source = [
       "scope A {",

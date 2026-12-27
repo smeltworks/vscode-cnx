@@ -1,7 +1,7 @@
 import { trackBraces } from "./utils";
 import { isWordChar } from "./utils";
 import { extractTrailingWord } from "./utils";
-import { blankComments } from "./utils";
+import { blankNonCode } from "./utils";
 
 /**
  * Match a function declaration like "public void toggle() {" or "u8 read() {"
@@ -45,12 +45,12 @@ const REGISTER_OPENER = /\bregister\s+\w+\s*$/;
 
 export default class ScopeTracker {
   /**
-   * The source with comments blanked out and split into lines. Comments that
-   * span lines are blanked on every line they cover, so all reads in this
-   * class agree on what counts as code.
+   * The source with comments and string or character literals blanked out
+   * and split into lines. Every line and column matches the source, so all
+   * reads in this class agree on what counts as code.
    */
   private static codeLines(source: string): string[] {
-    return blankComments(source).split("\n");
+    return blankNonCode(source).split("\n");
   }
 
   /**
