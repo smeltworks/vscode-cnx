@@ -1,0 +1,22 @@
+#pragma target host
+
+u32 CTRL_OFFSET <- 0x08;
+
+register Uart {
+    0x00 {
+        ro u8 RBR,
+        wo u8 THR,
+    },
+    CTRL_OFFSET {
+        rw u32 CTRL,
+    },
+    (0x10 + 0x04) {
+        rw u32 MODE,
+    },
+    0x20 {
+        // comment inside a group with a brace {
+        ro u8 STATUS,
+    },
+}
+
+Uart UART0(0x40002000);

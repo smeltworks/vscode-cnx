@@ -94,25 +94,34 @@
       "patterns": [
         {
           "name": "meta.register.declaration.cnx",
-          "begin": "\\b(register)\\s+(\\w+)\\s*(\\{)",
+          "begin": "\\b(register)\\s+(\\w+)",
           "beginCaptures": {
             "1": { "name": "keyword.declaration.register.cnx" },
-            "2": { "name": "entity.name.type.register.cnx" },
-            "3": { "name": "punctuation.definition.block.begin.cnx" }
+            "2": { "name": "entity.name.type.register.cnx" }
           },
-          "end": "(\\})",
-          "endCaptures": {
-            "1": { "name": "punctuation.definition.block.end.cnx" }
-          },
+          "end": "(?<=\\})",
           "patterns": [
             { "include": "#comments" },
-            { "include": "#register-group" },
-            { "include": "#register-member" },
-            { "include": "#literals" },
-            { "include": "#operators" },
-            { "include": "#keywords" },
-            { "include": "#types" },
-            { "include": "#register-offset-name" }
+            {
+              "begin": "(\\{)",
+              "beginCaptures": {
+                "1": { "name": "punctuation.definition.block.begin.cnx" }
+              },
+              "end": "(\\})",
+              "endCaptures": {
+                "1": { "name": "punctuation.definition.block.end.cnx" }
+              },
+              "patterns": [
+                { "include": "#comments" },
+                { "include": "#register-group" },
+                { "include": "#register-member" },
+                { "include": "#literals" },
+                { "include": "#operators" },
+                { "include": "#keywords" },
+                { "include": "#types" },
+                { "include": "#register-offset-name" }
+              ]
+            }
           ]
         }
       ]
@@ -163,19 +172,28 @@
       "patterns": [
         {
           "name": "meta.bitmap.declaration.cnx",
-          "begin": "\\b(bitmap(?:8|16|24|32))\\s+(\\w+)\\s*(\\{)",
+          "begin": "\\b(bitmap(?:8|16|24|32))\\s+(\\w+)",
           "beginCaptures": {
             "1": { "name": "storage.type.bitmap.cnx" },
-            "2": { "name": "entity.name.type.bitmap.cnx" },
-            "3": { "name": "punctuation.definition.block.begin.cnx" }
+            "2": { "name": "entity.name.type.bitmap.cnx" }
           },
-          "end": "(\\})",
-          "endCaptures": {
-            "1": { "name": "punctuation.definition.block.end.cnx" }
-          },
+          "end": "(?<=\\})",
           "patterns": [
-            { "include": "#bitmap-field" },
-            { "include": "#comments" }
+            { "include": "#comments" },
+            {
+              "begin": "(\\{)",
+              "beginCaptures": {
+                "1": { "name": "punctuation.definition.block.begin.cnx" }
+              },
+              "end": "(\\})",
+              "endCaptures": {
+                "1": { "name": "punctuation.definition.block.end.cnx" }
+              },
+              "patterns": [
+                { "include": "#bitmap-field" },
+                { "include": "#comments" }
+              ]
+            }
           ]
         }
       ]
@@ -226,8 +244,8 @@
     "template-types": {
       "patterns": [
         {
-          "comment": "C++ template instantiation (e.g., FlexCAN_T4<CAN1, RX_SIZE_256>). Requires uppercase start to avoid false positives with comparison operators like 'if (x < y)'",
-          "begin": "\\b([A-Z_][A-Za-z0-9_]*)\\s*(<)",
+          "comment": "C++ template instantiation (e.g., FlexCAN_T4<CAN1, RX_SIZE_256>). Requires uppercase start and template-shaped arguments so assignments (<-) and comparisons (<) do not open a template",
+          "begin": "\\b([A-Z_][A-Za-z0-9_]*)\\s*(<)(?![<=-])(?=[\\w\\s,<>]*>)",
           "beginCaptures": {
             "1": { "name": "entity.name.type.template.cnx" },
             "2": { "name": "punctuation.definition.template.begin.cnx" }

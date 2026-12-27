@@ -1,0 +1,19 @@
+#pragma target host
+
+u32 LIMIT <- 5;
+u32 COUNT <- 3;
+mut u32 count <- 0;
+mut u32 X <- 1;
+
+void compare() {
+    if (COUNT < LIMIT) {
+        count <- LIMIT;
+    }
+    if (LIMIT > COUNT) {
+        count <- COUNT;
+    }
+    count +<- 1;
+    X <<<- 2;
+}
+
+FlexCAN_T4<CAN1, RX_SIZE_256, TX_SIZE_16> can1;

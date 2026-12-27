@@ -1,0 +1,389 @@
+/**
+ * Tokenize fixture files with the shipped TextMate grammar and check the
+ * scopes of chosen tokens. Every fixture is also transpiled by the real
+ * cnx server in the integration block, so only legal cnx is tested.
+ */
+import * as fs from "node:fs";
+import * as path from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import * as oniguruma from "vscode-oniguruma";
+import * as vsctm from "vscode-textmate";
+import type CnxServerClient from "../server/CnxServerClient";
+import { describeIntegration, startServerClient } from "./helpers";
+
+const GRAMMAR_PATH = path.resolve(
+  __dirname,
+  "../../syntaxes/cnx.tmLanguage.json",
+);
+const FIXTURES_DIR = path.resolve(__dirname, "fixtures/grammar");
+const FIXTURE_FILES = [
+  "registers.cnx",
+  "register-groups.cnx",
+  "brace-next-line.cnx",
+  "templates.cnx",
+];
+
+interface IToken {
+  text: string;
+  startIndex: number;
+  endIndex: number;
+  scopes: string[];
+}
+
+interface ITokenized {
+  lines: string[];
+  tokens: IToken[][];
+}
+
+let grammar: vsctm.IGrammar;
+
+beforeAll(async () => {
+  const wasm = fs.readFileSync(
+    path.resolve(
+      __dirname,
+      "../../node_modules/vscode-oniguruma/release/onig.wasm",
+    ),
+  );
+  const onigLib = oniguruma.loadWASM(wasm.buffer as ArrayBuffer).then(() => ({
+    createOnigScanner: (patterns: string[]) =>
+      new oniguruma.OnigScanner(patterns),
+    createOnigString: (text: string) => new oniguruma.OnigString(text),
+  }));
+  const registry = new vsctm.Registry({
+    onigLib,
+    loadGrammar: async (scopeName: string) =>
+      scopeName === "source.cnx"
+        ? vsctm.parseRawGrammar(
+            fs.readFileSync(GRAMMAR_PATH, "utf8"),
+            GRAMMAR_PATH,
+          )
+        : null,
+  });
+  grammar = (await registry.loadGrammar("source.cnx"))!;
+});
+
+const fixture = (name: string): string =>
+  fs.readFileSync(path.join(FIXTURES_DIR, name), "utf8");
+
+function tokenize(source: string): ITokenized {
+  const lines = source.split(/\r?\n/);
+  const tokens: IToken[][] = [];
+  let ruleStack = vsctm.INITIAL;
+  for (const line of lines) {
+    const result = grammar.tokenizeLine(line, ruleStack);
+    tokens.push(
+      result.tokens.map((token) => ({
+        text: line.substring(token.startIndex, token.endIndex),
+        startIndex: token.startIndex,
+        endIndex: token.endIndex,
+        scopes: token.scopes,
+      })),
+    );
+    ruleStack = result.ruleStack;
+  }
+  return { lines, tokens };
+}
+
+/** The scopes of `tokenText` on the line that holds `lineText` */
+function scopesOf(
+  rendered: ITokenized,
+  lineText: string,
+  tokenText: string,
+): string[] {
+  const lineIndex = rendered.lines.findIndex((line) => line.includes(lineText));
+  expect(lineIndex, `line holding ${lineText}`).toBeGreaterThanOrEqual(0);
+  const charIndex = rendered.lines[lineIndex].indexOf(tokenText);
+  expect(
+    charIndex,
+    `token ${tokenText} on line ${lineText}`,
+  ).toBeGreaterThanOrEqual(0);
+  const token = rendered.tokens[lineIndex].find(
+    (each) => each.startIndex <= charIndex && charIndex < each.endIndex,
+  );
+  expect(token, `token ${tokenText} on line ${lineText}`).toBeDefined();
+  return token!.scopes;
+}
+
+const renderedFixtures = new Map<string, ITokenized>();
+
+function renderedFixture(name: string): ITokenized {
+  let rendered = renderedFixtures.get(name);
+  if (!rendered) {
+    rendered = tokenize(fixture(name));
+    renderedFixtures.set(name, rendered);
+  }
+  return rendered;
+}
+
+describe("shipped grammar tokenization", () => {
+  describe("registers (ADR-072)", () => {
+    const scopesOn = (lineText: string, token: string): string[] =>
+      scopesOf(renderedFixture("registers.cnx"), lineText, token);
+
+    const expectTokenScope = (
+      lineText: string,
+      token: string,
+      scope: string,
+    ): void => {
+      expect(scopesOn(lineText, token)).toContain(scope);
+    };
+
+    it("scopes a register declaration and its single members", () => {
+      expectTokenScope(
+        "register Port",
+        "Port",
+        "entity.name.type.register.cnx",
+      );
+      expectTokenScope(
+        "register Port",
+        "register",
+        "keyword.declaration.register.cnx",
+      );
+      expectTokenScope(
+        "0x00 rw u32 CTRL",
+        "CTRL",
+        "entity.name.field.register.cnx",
+      );
+      expectTokenScope(
+        "0x04 ro u8 STATUS",
+        "STATUS",
+        "entity.name.field.register.cnx",
+      );
+    });
+
+    it("scopes qualified, array and type-kinds in register members", () => {
+      expectTokenScope("0x08 rw u32[4] BUF", "u32", "storage.type.cnx");
+      expectTokenScope(
+        "0x08 rw u32[4] BUF",
+        "BUF",
+        "entity.name.field.register.cnx",
+      );
+      expectTokenScope(
+        "0x10 rw this.Pins PIN",
+        "this.Pins",
+        "storage.type.cnx",
+      );
+      expectTokenScope(
+        "0x10 rw this.Pins PIN",
+        "PIN",
+        "entity.name.field.register.cnx",
+      );
+      expectTokenScope(
+        "0x00 rw Gpio.Pins PIN",
+        "Gpio.Pins",
+        "storage.type.cnx",
+      );
+    });
+
+    it("scopes keyword-named register members as fields", () => {
+      expectTokenScope(
+        "0x14 rw u32 register",
+        "register",
+        "entity.name.field.register.cnx",
+      );
+      expectTokenScope(
+        "0x18 rw u32 scope",
+        "scope",
+        "entity.name.field.register.cnx",
+      );
+      expectTokenScope(
+        "0x1c rw u32 this",
+        "this",
+        "entity.name.field.register.cnx",
+      );
+    });
+
+    it("scopes `this.` access and a one-line register", () => {
+      const access = scopesOn("return this.GPIO0.CTRL", "this");
+      expect(access).toContain("variable.language.cnx");
+      expectTokenScope(
+        "register OneLine { 0x00 rw u32 A, }",
+        "OneLine",
+        "entity.name.type.register.cnx",
+      );
+      expectTokenScope(
+        "register OneLine { 0x00 rw u32 A, }",
+        "A",
+        "entity.name.field.register.cnx",
+      );
+    });
+  });
+
+  describe("register groups", () => {
+    const expectGroupScope = (
+      lineText: string,
+      token: string,
+      scope: string,
+    ): void => {
+      const scopes = scopesOf(
+        renderedFixture("register-groups.cnx"),
+        lineText,
+        token,
+      );
+      expect(scopes).toContain("meta.register.group.cnx");
+      expect(scopes).toContain(scope);
+    };
+
+    it("opens an offset group and scopes its members", () => {
+      expectGroupScope("ro u8 RBR", "RBR", "entity.name.field.register.cnx");
+      expectGroupScope("wo u8 THR", "THR", "entity.name.field.register.cnx");
+    });
+
+    it("opens a named-offset group", () => {
+      expectGroupScope(
+        "CTRL_OFFSET {",
+        "{",
+        "punctuation.definition.block.begin.cnx",
+      );
+      expectGroupScope("rw u32 CTRL", "CTRL", "entity.name.field.register.cnx");
+    });
+
+    it("opens a parenthesized expression-offset group", () => {
+      expectGroupScope("rw u32 MODE", "MODE", "entity.name.field.register.cnx");
+    });
+
+    it("ignores a brace inside a group comment", () => {
+      expectGroupScope(
+        "// comment inside a group with a brace {",
+        "// comment inside a group with a brace {",
+        "comment.line.double-slash.cnx",
+      );
+      expectGroupScope(
+        "ro u8 STATUS",
+        "STATUS",
+        "entity.name.field.register.cnx",
+      );
+    });
+  });
+
+  describe("declaration braces on the next line (#28)", () => {
+    const scopesOn = (lineText: string, token: string): string[] =>
+      scopesOf(renderedFixture("brace-next-line.cnx"), lineText, token);
+
+    const expectTokenScope = (
+      lineText: string,
+      token: string,
+      scope: string,
+    ): void => {
+      expect(scopesOn(lineText, token)).toContain(scope);
+    };
+
+    it("scopes a bitmap and its fields with the brace on either line", () => {
+      for (const line of ["bitmap8 Flags", "bitmap8 InlineFlags"]) {
+        expectTokenScope(
+          line,
+          line.match(/bitmap8 (\w+)/)![1],
+          "entity.name.type.bitmap.cnx",
+        );
+      }
+      expectTokenScope(
+        "Ready, Busy, Error",
+        "Ready",
+        "entity.name.field.bitmap.cnx",
+      );
+      expectTokenScope(
+        "Set, Clear, Ready2",
+        "Set",
+        "entity.name.field.bitmap.cnx",
+      );
+    });
+
+    it("scopes a register and its members with the brace on either line", () => {
+      expectTokenScope(
+        "register Uart",
+        "Uart",
+        "entity.name.type.register.cnx",
+      );
+      expectTokenScope(
+        "0x00 ro u8 RBR",
+        "RBR",
+        "entity.name.field.register.cnx",
+      );
+      expectTokenScope(
+        "register InlineUart",
+        "InlineUart",
+        "entity.name.type.register.cnx",
+      );
+      expectTokenScope(
+        "0x00 ro u8 LSR",
+        "LSR",
+        "entity.name.field.register.cnx",
+      );
+    });
+
+    it("closes the block when the brace ends", () => {
+      expect(scopesOn("Uart UART0(0x40001000);", "0x40001000")).not.toContain(
+        "meta.register.declaration.cnx",
+      );
+    });
+  });
+
+  describe("template types (#27)", () => {
+    const scopesOn = (lineText: string, token: string): string[] =>
+      scopesOf(renderedFixture("templates.cnx"), lineText, token);
+
+    it.each([
+      ["u32 LIMIT <- 5;", "<-", "keyword.operator.assignment.cnx"],
+      ["u32 LIMIT <- 5;", "5", "constant.numeric.decimal.cnx"],
+      ["if (COUNT < LIMIT) {", "<", "keyword.operator.comparison.cnx"],
+      ["X <<<- 2;", "<<<-", "keyword.operator.assignment.compound.cnx"],
+    ])("does not open a template on %s", (lineText, token, scope) => {
+      const scopes = scopesOn(lineText, token);
+      expect(scopes).toContain(scope);
+      expect(scopes).not.toContain("punctuation.definition.template.begin.cnx");
+      expect(scopes).not.toContain("entity.name.type.template.cnx");
+    });
+
+    it("does not scope identifiers near `<-` or `<` as templates", () => {
+      for (const [lineText, token] of [
+        ["u32 LIMIT <- 5;", "LIMIT"],
+        ["if (COUNT < LIMIT) {", "COUNT"],
+        ["if (COUNT < LIMIT) {", "LIMIT"],
+        ["X <<<- 2;", "X"],
+      ]) {
+        expect(scopesOn(lineText, token)).not.toContain(
+          "entity.name.type.template.cnx",
+        );
+      }
+    });
+
+    it("keeps a real template type scoped as a template", () => {
+      const line = "FlexCAN_T4<CAN1, RX_SIZE_256, TX_SIZE_16>";
+      expect(scopesOn(line, "FlexCAN_T4")).toContain(
+        "entity.name.type.template.cnx",
+      );
+      expect(scopesOn(line, "CAN1")).toContain(
+        "entity.name.type.template-argument.cnx",
+      );
+      expect(scopesOn(line, "RX_SIZE_256")).toContain(
+        "entity.name.type.template-argument.cnx",
+      );
+      expect(scopesOn(line, ">")).toContain(
+        "punctuation.definition.template.end.cnx",
+      );
+    });
+  });
+});
+
+describeIntegration("grammar fixture files", () => {
+  let client: CnxServerClient;
+
+  beforeAll(async () => {
+    client = await startServerClient();
+    await client.initialize(FIXTURES_DIR);
+  });
+
+  afterAll(async () => {
+    await client.stop();
+  });
+
+  it.each(FIXTURE_FILES)("%s compiles with cnx", async (name) => {
+    const source = fixture(name);
+    const result = await client.transpile(
+      source,
+      path.join(FIXTURES_DIR, name),
+    );
+    expect(result.errors.map((error) => error.message)).toEqual([]);
+    expect(result.success).toBe(true);
+  });
+});

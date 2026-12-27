@@ -1,0 +1,22 @@
+#pragma target host
+
+bitmap8 Flags
+{
+    Ready, Busy, Error, Spare, Mode[4]
+}
+
+bitmap8 InlineFlags {
+    Set, Clear, Ready2[6]
+}
+
+register Uart
+{
+    0x00 ro u8 RBR,
+}
+
+register InlineUart {
+    0x00 ro u8 LSR,
+}
+
+Uart UART0(0x40001000);
+InlineUart UART1(0x40002000);
