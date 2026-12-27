@@ -577,6 +577,15 @@ describe("shipped grammar tokenization", () => {
       },
     );
 
+    it("does not open a template inside wrapped call arguments", () => {
+      const less = scopesOn("COUNT < LIMIT,", "<");
+      expect(less).toContain("keyword.operator.comparison.cnx");
+      expect(less).not.toContain("punctuation.definition.template.begin.cnx");
+      const greater = scopesOn("COUNT > 0", ">");
+      expect(greater).toContain("keyword.operator.comparison.cnx");
+      expect(greater).not.toContain("punctuation.definition.template.end.cnx");
+    });
+
     it("allows comments between template arguments", () => {
       const inline =
         "FlexCAN_T4<CAN1, /* controller; bus */ RX_SIZE_256, TX_SIZE_16> can3;";

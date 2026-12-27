@@ -7,6 +7,7 @@
     { "include": "#preprocessor" },
     { "include": "#registers" },
     { "include": "#bitmaps" },
+    { "include": "#expression-parens" },
     { "include": "#template-types" },
     { "include": "#scope-access" },
     { "include": "#c-interop" },
@@ -292,20 +293,7 @@
           ]
         },
         {
-          "comment": "Single-line template instantiation anywhere (e.g., a parameter). Requires template-shaped arguments so assignments (<-) and comparisons (<) do not open a template",
-          "begin": "\\b([A-Z_][A-Za-z0-9_]*)\\s*(<)(?![<=-])(?=(?:[\\w\\s,<>]|(?>/\\*.*?\\*/))*>)",
-          "beginCaptures": {
-            "1": { "name": "entity.name.type.template.cnx" },
-            "2": { "name": "punctuation.definition.template.begin.cnx" }
-          },
-          "end": "(>)|(?=[;{}()])",
-          "endCaptures": {
-            "1": { "name": "punctuation.definition.template.end.cnx" }
-          },
-          "patterns": [
-            { "include": "#comments" },
-            { "include": "#template-argument" }
-          ]
+          "include": "#template-single-line"
         }
       ]
     },
@@ -328,6 +316,46 @@
         {
           "name": "punctuation.separator.template.cnx",
           "match": ","
+        }
+      ]
+    },
+    "template-single-line": {
+      "patterns": [
+        {
+          "comment": "Single-line template instantiation anywhere (e.g., a parameter). Requires template-shaped arguments so assignments (<-) and comparisons (<) do not open a template",
+          "begin": "\\b([A-Z_][A-Za-z0-9_]*)\\s*(<)(?![<=-])(?=(?:[\\w\\s,<>]|(?>/\\*.*?\\*/))*>)",
+          "beginCaptures": {
+            "1": { "name": "entity.name.type.template.cnx" },
+            "2": { "name": "punctuation.definition.template.begin.cnx" }
+          },
+          "end": "(>)|(?=[;{}()])",
+          "endCaptures": {
+            "1": { "name": "punctuation.definition.template.end.cnx" }
+          },
+          "patterns": [
+            { "include": "#comments" },
+            { "include": "#template-argument" }
+          ]
+        }
+      ]
+    },
+    "expression-parens": {
+      "patterns": [
+        {
+          "begin": "\\(",
+          "end": "\\)",
+          "patterns": [
+            { "include": "#comments" },
+            { "include": "#expression-parens" },
+            { "include": "#template-single-line" },
+            { "include": "#scope-access" },
+            { "include": "#c-interop" },
+            { "include": "#keywords" },
+            { "include": "#types" },
+            { "include": "#operators" },
+            { "include": "#literals" },
+            { "include": "#strings" }
+          ]
         }
       ]
     },

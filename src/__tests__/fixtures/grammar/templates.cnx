@@ -5,6 +5,9 @@ u32 COUNT <- 3;
 mut u32 count <- 0;
 mut u32 X <- 1;
 
+void check(bool first, bool second) {
+}
+
 void compare() {
     if (COUNT < LIMIT) {
         count <- LIMIT;
@@ -18,6 +21,10 @@ void compare() {
     COUNT < LIMIT
     ;
     COUNT < LIMIT /* upper bound */ && COUNT /* lower bound */ > 0;
+    check(
+        COUNT < LIMIT,
+        COUNT > 0
+    );
     return;
 }
 
