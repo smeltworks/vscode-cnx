@@ -244,8 +244,8 @@
     "template-types": {
       "patterns": [
         {
-          "comment": "Multiline template declaration with a comma after its first argument on the opening line",
-          "begin": "^[ \\t]*([A-Z_][A-Za-z0-9_]*[a-z][A-Za-z0-9_]*)\\s*(<)(?![<=-])(?=(?:[ \\t]|(?>/\\*.*?\\*/))*(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+)(?:[ \\t]|(?>/\\*.*?\\*/))*,)",
+          "comment": "Multiline template declaration with a comma after its first argument on the opening line; optional modifiers and any type name",
+          "begin": "(?<=^[ \\t]*(?:(?:public|private|mut|volatile|static|atomic|clamp|wrap)[ \\t]+)*)([A-Z_][A-Za-z0-9_]*)\\s*(<)(?![<=-])(?=(?:[ \\t]|(?>/\\*.*?\\*/))*(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+)(?:[ \\t]|(?>/\\*.*?\\*/))*,)",
           "beginCaptures": {
             "1": { "name": "entity.name.type.template.cnx" },
             "2": { "name": "punctuation.definition.template.begin.cnx" }
@@ -260,8 +260,24 @@
           ]
         },
         {
-          "comment": "Multiline template declaration with a declaration signal before the type (top-level or a modifier). Ambiguous opening lines prefer comparison highlighting",
-          "begin": "^(?=(?:[ \\t]*(?:(?:public|private|mut|volatile|static|atomic|clamp|wrap)[ \\t]+)+|[^ \\t]))[ \\t]*(?:(?:public|private|mut|volatile|static|atomic|clamp|wrap)[ \\t]+)*([A-Z_][A-Za-z0-9_]*[a-z][A-Za-z0-9_]*)\\s*(<)(?![<=-])(?=(?:(?:[ \\t]|(?>/\\*.*?\\*/))*(?:$|//[^\\n]*$|/\\*(?:(?!\\*/)[^\\n])*$)|(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+)(?:[ \\t]|(?>/\\*.*?\\*/))*(?:$|//[^\\n]*$)))",
+          "comment": "Multiline template declaration with an explicit modifier before the type, which is a declaration-only signal",
+          "begin": "(?<=^[ \\t]*(?:(?:public|private|mut|volatile|static|atomic|clamp|wrap)[ \\t]+)+)([A-Z_][A-Za-z0-9_]*)\\s*(<)(?![<=-])(?=(?:(?:[ \\t]|(?>/\\*.*?\\*/))*(?:$|//[^\\n]*$|/\\*(?:(?!\\*/)[^\\n])*$)|(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+)(?:[ \\t]|(?>/\\*.*?\\*/))*(?:$|//[^\\n]*$)))",
+          "beginCaptures": {
+            "1": { "name": "entity.name.type.template.cnx" },
+            "2": { "name": "punctuation.definition.template.begin.cnx" }
+          },
+          "end": "(>)|(?=[;{}()])",
+          "endCaptures": {
+            "1": { "name": "punctuation.definition.template.end.cnx" }
+          },
+          "patterns": [
+            { "include": "#comments" },
+            { "include": "#template-argument" }
+          ]
+        },
+        {
+          "comment": "Top-level multiline template declaration with a lowercase type name; ambiguous unmodified openers prefer comparison highlighting",
+          "begin": "^([A-Z_][A-Za-z0-9_]*[a-z][A-Za-z0-9_]*)\\s*(<)(?![<=-])(?=(?:(?:[ \\t]|(?>/\\*.*?\\*/))*(?:$|//[^\\n]*$|/\\*(?:(?!\\*/)[^\\n])*$)|(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+)(?:[ \\t]|(?>/\\*.*?\\*/))*(?:$|//[^\\n]*$)))",
           "beginCaptures": {
             "1": { "name": "entity.name.type.template.cnx" },
             "2": { "name": "punctuation.definition.template.begin.cnx" }

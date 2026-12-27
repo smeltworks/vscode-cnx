@@ -484,6 +484,45 @@ describe("shipped grammar tokenization", () => {
       );
     });
 
+    it("handles modified and uppercase wrapped templates", () => {
+      expect(scopesOn("mut FlexCAN_T4<CAN1,", "mut")).toContain(
+        "storage.modifier.mutability.cnx",
+      );
+      expect(scopesOn("mut FlexCAN_T4<CAN1,", "FlexCAN_T4")).toContain(
+        "entity.name.type.template.cnx",
+      );
+      expect(scopesOn("mut FlexCAN_T4<CAN1,", "<")).toContain(
+        "punctuation.definition.template.begin.cnx",
+      );
+      expect(
+        scopesOn("    RX_SIZE_256, TX_SIZE_16> can8;", "RX_SIZE_256"),
+      ).toContain("entity.name.type.template-argument.cnx");
+      expect(scopesOn("    RX_SIZE_256, TX_SIZE_16> can8;", ">")).toContain(
+        "punctuation.definition.template.end.cnx",
+      );
+      expect(scopesOn("mut FIFO<", "FIFO")).toContain(
+        "entity.name.type.template.cnx",
+      );
+      expect(scopesOn("mut FIFO<", "<")).toContain(
+        "punctuation.definition.template.begin.cnx",
+      );
+      expect(scopesOn("    16", "16")).toContain(
+        "constant.numeric.template-argument.cnx",
+      );
+      expect(scopesOn("> queue1;", ">")).toContain(
+        "punctuation.definition.template.end.cnx",
+      );
+      expect(scopesOn("FIFO<16,", "<")).toContain(
+        "punctuation.definition.template.begin.cnx",
+      );
+      expect(scopesOn("    32> queue2;", "32")).toContain(
+        "constant.numeric.template-argument.cnx",
+      );
+      expect(scopesOn("    32> queue2;", ">")).toContain(
+        "punctuation.definition.template.end.cnx",
+      );
+    });
+
     it.each([
       ["COUNT<LIMIT\n&& COUNT > 0\nreturn;\n", "COUNT<LIMIT", "&& COUNT > 0"],
       [
