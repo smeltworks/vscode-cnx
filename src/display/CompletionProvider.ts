@@ -287,7 +287,8 @@ function createSymbolCompletion(symbol: ISymbolInfo): vscode.CompletionItem {
     item.insertText = symbol.name + "()";
   } else if (symbol.kind === "registerMember") {
     const access = symbol.accessModifier || "rw";
-    item.detail = `${symbol.type || "u32"} ${access}`;
+    const type = symbol.type ? `${symbol.type} ` : "";
+    item.detail = `${type}${access}`;
     item.documentation = new vscode.MarkdownString(
       `**Register member** \`${symbol.fullName}\`\n\n` +
         `Access: ${getAccessDescription(access)}`,
