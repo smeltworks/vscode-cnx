@@ -626,6 +626,18 @@ describe("shipped grammar tokenization", () => {
       );
     });
 
+    it("recovers when a nested template parameter is unfinished", () => {
+      const rendered = tokenize(
+        "void use(\n    Pair<FIRST,\n        Box<SECOND\n) {\n    return;\n}\n",
+      );
+      expect(scopesOf(rendered, "        Box<SECOND", "Box")).toContain(
+        "entity.name.type.template.cnx",
+      );
+      expect(scopesOf(rendered, "    return;", "return")).toContain(
+        "keyword.control.cnx",
+      );
+    });
+
     it("does not open a template inside wrapped call arguments", () => {
       const less = scopesOn("COUNT < LIMIT,", "<");
       expect(less).toContain("keyword.operator.comparison.cnx");
