@@ -741,6 +741,59 @@ describe("SymbolResolver", () => {
       expect(result?.line).toBe(2);
     });
 
+    it.each([
+      ["a comment before the label", "{ /* note */ speed: 10}"],
+      ["a comment before the colon", "{speed /* rpm */: 10}"],
+    ])("resolves an initializer label with %s", (_name, initializer) => {
+      const line = `Config settings <- ${initializer};`;
+      const source = ["struct Config { u32 speed; }", line].join("\n");
+      const localSymbols: ISymbolInfo[] = [
+        makeSymbol({
+          name: "Config",
+          fullName: "Config",
+          id: "Config",
+          kind: "struct",
+          line: 1,
+        }),
+        makeSymbol({
+          name: "speed",
+          fullName: "Config.speed",
+          kind: "field",
+          parent: "Config",
+          parentId: "Config",
+          line: 1,
+        }),
+        makeSymbol({
+          name: "speed",
+          fullName: "speed",
+          id: "speed",
+          kind: "variable",
+          type: "u32",
+          line: 9,
+        }),
+        makeSymbol({
+          name: "settings",
+          fullName: "settings",
+          id: "settings",
+          kind: "variable",
+          type: "Config",
+          line: 2,
+        }),
+      ];
+      const result = new SymbolResolver(null).resolveAtPosition(
+        line,
+        "speed",
+        { startCharacter: line.indexOf("speed") },
+        source,
+        1,
+        localSymbols,
+        Uri.file("/test/file.cnx"),
+      );
+
+      expect(result?.parentId).toBe("Config");
+      expect(result?.line).toBe(1);
+    });
+
     it("resolves a bare register member inside a one-line register", () => {
       const source = "register Timer { 0x00 rw u32 COUNT, }";
       const localSymbols: ISymbolInfo[] = [

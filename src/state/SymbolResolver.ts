@@ -10,6 +10,7 @@
 import * as vscode from "vscode";
 import { ISymbolInfo } from "./types";
 import {
+  blankComments,
   extractTrailingWord,
   findSymbolByName,
   parseMemberAccessChain,
@@ -261,7 +262,7 @@ export default class SymbolResolver {
     visibleSymbols: ISymbolInfo[],
     parents: string[],
   ): string | undefined {
-    const lines = source.split("\n");
+    const lines = blankComments(source).split("\n");
     const lineText = lines[cursorLine] ?? "";
     const before = lineText.substring(0, wordRange.startCharacter);
     const arrow = before.lastIndexOf("<-");
