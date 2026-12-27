@@ -245,7 +245,7 @@
       "patterns": [
         {
           "comment": "Multiline template declaration at the start of a line (e.g., FlexCAN_T4<...>). Needs declaration context and a template-shaped start on the opening line so comparisons and assignments do not open a template",
-          "begin": "^\\s*(?:(?:public|private|mut|volatile|static|atomic|clamp|wrap)\\s+)*([A-Z_][A-Za-z0-9_]*)\\s*(<)(?![<=-])(?=(?:(?:[ \\t]|(?>/\\*.*?\\*/)|//[^\\n]*)*$|(?:[ \\t]|(?>/\\*.*?\\*/))*(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+)(?:[ \\t]|(?>/\\*.*?\\*/))*,))",
+          "begin": "^\\s*(?:(?:public|private|mut|volatile|static|atomic|clamp|wrap)\\s+)*([A-Z_][A-Za-z0-9_]*)\\s*(<)(?![<=-])(?=(?:(?:[ \\t]|(?>/\\*.*?\\*/))*(?:$|//[^\\n]*$|/\\*(?:(?!\\*/)[^\\n])*$)|(?:[ \\t]|(?>/\\*.*?\\*/))*(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+)(?:[ \\t]|(?>/\\*.*?\\*/))*,|(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+)(?:[ \\t]|(?>/\\*.*?\\*/))*(?:$|//[^\\n]*$)))",
           "beginCaptures": {
             "1": { "name": "entity.name.type.template.cnx" },
             "2": { "name": "punctuation.definition.template.begin.cnx" }

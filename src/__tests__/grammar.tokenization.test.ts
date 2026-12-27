@@ -90,7 +90,10 @@ function scopesOf(
   lineText: string,
   tokenText: string,
 ): string[] {
-  const lineIndex = rendered.lines.findIndex((line) => line.includes(lineText));
+  let lineIndex = rendered.lines.indexOf(lineText);
+  if (lineIndex === -1) {
+    lineIndex = rendered.lines.findIndex((line) => line.includes(lineText));
+  }
   expect(lineIndex, `line holding ${lineText}`).toBeGreaterThanOrEqual(0);
   const charIndex = rendered.lines[lineIndex].indexOf(tokenText);
   expect(
@@ -439,6 +442,24 @@ describe("shipped grammar tokenization", () => {
         "punctuation.definition.template.begin.cnx",
       );
       expect(scopesOn("> can5;", ">")).toContain(
+        "punctuation.definition.template.end.cnx",
+      );
+      expect(scopesOn("FlexCAN_T4< /* controller", "<")).toContain(
+        "punctuation.definition.template.begin.cnx",
+      );
+      expect(
+        scopesOn("    selection */ CAN1, RX_SIZE_256, TX_SIZE_16", "CAN1"),
+      ).toContain("entity.name.type.template-argument.cnx");
+      expect(scopesOn("> can6;", ">")).toContain(
+        "punctuation.definition.template.end.cnx",
+      );
+      expect(scopesOn("FlexCAN_T4<CAN1", "<")).toContain(
+        "punctuation.definition.template.begin.cnx",
+      );
+      expect(
+        scopesOn("    , RX_SIZE_256, TX_SIZE_16", "RX_SIZE_256"),
+      ).toContain("entity.name.type.template-argument.cnx");
+      expect(scopesOn("> can7;", ">")).toContain(
         "punctuation.definition.template.end.cnx",
       );
     });

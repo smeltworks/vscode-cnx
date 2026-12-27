@@ -39,3 +39,11 @@ FlexCAN_T4<CAN1,
     RX_SIZE_256,
     TX_SIZE_16
 > can5;
+
+FlexCAN_T4< /* controller
+    selection */ CAN1, RX_SIZE_256, TX_SIZE_16
+> can6;
+
+FlexCAN_T4<CAN1
+    , RX_SIZE_256, TX_SIZE_16
+> can7;
