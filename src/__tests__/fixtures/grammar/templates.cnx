@@ -15,6 +15,10 @@ void compare() {
     count +<- 1;
     X <<<- 2;
     COUNT < LIMIT;
+    COUNT < LIMIT
+    ;
+    COUNT < LIMIT /* upper bound */ && COUNT /* lower bound */ > 0;
+    return;
 }
 
 FlexCAN_T4<
@@ -30,3 +34,8 @@ FlexCAN_T4<CAN1, /* controller; bus */ RX_SIZE_256, TX_SIZE_16> can3;
 FlexCAN_T4<CAN1, // controller; bus
     RX_SIZE_256, TX_SIZE_16
 > can4;
+
+FlexCAN_T4<CAN1,
+    RX_SIZE_256,
+    TX_SIZE_16
+> can5;

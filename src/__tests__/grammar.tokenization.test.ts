@@ -364,6 +364,16 @@ describe("shipped grammar tokenization", () => {
       ["u32 LIMIT <- 5;", "5", "constant.numeric.decimal.cnx"],
       ["if (COUNT < LIMIT) {", "<", "keyword.operator.comparison.cnx"],
       ["COUNT < LIMIT;", "<", "keyword.operator.comparison.cnx"],
+      [
+        "COUNT < LIMIT /* upper bound */ && COUNT /* lower bound */ > 0;",
+        "<",
+        "keyword.operator.comparison.cnx",
+      ],
+      [
+        "COUNT < LIMIT /* upper bound */ && COUNT /* lower bound */ > 0;",
+        ">",
+        "keyword.operator.comparison.cnx",
+      ],
       ["X <<<- 2;", "<<<-", "keyword.operator.assignment.compound.cnx"],
     ])("does not open a template on %s", (lineText, token, scope) => {
       const scopes = scopesOn(lineText, token);
@@ -421,6 +431,35 @@ describe("shipped grammar tokenization", () => {
       );
       expect(scopesOn("> can2;", ">")).toContain(
         "punctuation.definition.template.end.cnx",
+      );
+      expect(scopesOn("FlexCAN_T4<CAN1,", "FlexCAN_T4")).toContain(
+        "entity.name.type.template.cnx",
+      );
+      expect(scopesOn("FlexCAN_T4<CAN1,", "<")).toContain(
+        "punctuation.definition.template.begin.cnx",
+      );
+      expect(scopesOn("> can5;", ">")).toContain(
+        "punctuation.definition.template.end.cnx",
+      );
+    });
+
+    it("does not open a template on a comparison split before its semicolon", () => {
+      const rendered = tokenize("COUNT < LIMIT\n;\nreturn;\n");
+      const less = scopesOf(rendered, "COUNT < LIMIT", "<");
+      expect(less).toContain("keyword.operator.comparison.cnx");
+      expect(less).not.toContain("punctuation.definition.template.begin.cnx");
+      expect(scopesOf(rendered, "return;", "return")).toContain(
+        "keyword.control.cnx",
+      );
+    });
+
+    it("recovers when a template-like opener ends at a semicolon", () => {
+      const rendered = tokenize("COUNT <\nLIMIT;\nreturn;\n");
+      expect(scopesOf(rendered, "LIMIT;", ";")).not.toContain(
+        "entity.name.type.template-argument.cnx",
+      );
+      expect(scopesOf(rendered, "return;", "return")).toContain(
+        "keyword.control.cnx",
       );
     });
 
