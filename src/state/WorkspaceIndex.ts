@@ -99,10 +99,12 @@ export default class WorkspaceIndex {
     this.workspaceFolders = folders;
     this.initialized = true;
 
-    // Load include resolver config for the first workspace folder
+    // Load include resolver config for every workspace folder; each file
+    // resolves with the config and allowed roots of the folder that holds it
     if (folders.length > 0) {
-      const includeConfig = IncludeResolver.loadConfig(folders[0].uri.fsPath);
-      this.includeResolver.updateConfig(includeConfig);
+      this.includeResolver.updateConfigs(
+        folders.map((folder) => IncludeResolver.loadConfig(folder.uri.fsPath)),
+      );
     }
 
     // Start background indexing
@@ -127,6 +129,7 @@ export default class WorkspaceIndex {
     name: string,
     fromFile?: vscode.Uri,
     parentId?: string,
+    source?: string,
   ): ISymbolInfo | undefined {
     const allSymbols = this.cache.getAllSymbols();
     const matchesParent = (s: ISymbolInfo): boolean =>
@@ -148,7 +151,7 @@ export default class WorkspaceIndex {
 
     // If we have a source file context, check its included headers
     if (fromFile) {
-      const includedSymbols = this.getIncludedSymbols(fromFile);
+      const includedSymbols = this.getIncludedSymbols(fromFile, source);
       symbol = includedSymbols.find((s) => s.name === name && matchesParent(s));
       if (symbol) {
         return symbol;
@@ -168,15 +171,42 @@ export default class WorkspaceIndex {
    * Never the file's own symbols, also when an include leads back to it: the
    * index holds the saved file, and the caller holds the live document.
    * @param uri The source file to check includes for
+   * @param source The editor's text for the document, when available. Its
+   * own includes are read from this text instead of the saved file, so a
+   * typed or deleted `#include` takes effect before saving. The saved index
+   * is not changed. Includes of included files come from the index.
    */
-  getIncludedSymbols(uri: vscode.Uri): ISymbolInfo[] {
+  getIncludedSymbols(uri: vscode.Uri, source?: string): ISymbolInfo[] {
     const symbols: ISymbolInfo[] = [];
-    this.collectIncludedSymbols(
-      uri.fsPath,
-      new Set<string>([uri.fsPath]),
-      symbols,
-    );
+    const visitedPaths = new Set<string>([uri.fsPath]);
+    if (source === undefined) {
+      this.collectIncludedSymbols(uri.fsPath, visitedPaths, symbols);
+    } else {
+      this.collectIncludedPaths(
+        this.resolveIncludedPaths(source, uri.fsPath),
+        visitedPaths,
+        symbols,
+      );
+    }
     return symbols;
+  }
+
+  /**
+   * Resolve the `#include` directives in `source` the way the transpiler
+   * would for a file at `fromFile`, without changing the saved include graph
+   */
+  private resolveIncludedPaths(source: string, fromFile: string): string[] {
+    const includes = this.includeResolver.extractIncludes(source);
+    const resolvedPaths: string[] = [];
+    for (const inc of includes) {
+      const resolvedPath = this.includeResolver.resolve(
+        inc.path,
+        fromFile,
+        inc.isSystem,
+      );
+      if (resolvedPath) resolvedPaths.push(resolvedPath);
+    }
+    return resolvedPaths;
   }
 
   /**
@@ -188,7 +218,22 @@ export default class WorkspaceIndex {
     visitedPaths: Set<string>,
     symbols: ISymbolInfo[],
   ): void {
-    const includedPaths = this.scanner.includeDependencies.get(filePath) ?? [];
+    this.collectIncludedPaths(
+      this.scanner.includeDependencies.get(filePath) ?? [],
+      visitedPaths,
+      symbols,
+    );
+  }
+
+  /**
+   * Add the symbols of each included path and, from the indexed graph, of
+   * the files those include, each path once
+   */
+  private collectIncludedPaths(
+    includedPaths: string[],
+    visitedPaths: Set<string>,
+    symbols: ISymbolInfo[],
+  ): void {
     for (const includedPath of includedPaths) {
       if (visitedPaths.has(includedPath)) continue;
       visitedPaths.add(includedPath);

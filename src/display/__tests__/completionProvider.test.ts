@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import * as fs from "node:fs";
+import * as path from "node:path";
 import * as vscode from "vscode";
 import CnxCompletionProvider, {
   mapToCompletionKind,
@@ -864,8 +865,22 @@ describe("register member completions", () => {
       false,
     );
     raw.scanner.includeDependencies.set("/test/file.cnx", [header]);
+    // The document's own includes come from its live text; the index is a
+    // fake without files on disk, so map hw.h straight to the cached header
+    (
+      index as unknown as {
+        includeResolver: {
+          resolve: (includePath: string) => string | undefined;
+        };
+      }
+    ).includeResolver.resolve = (includePath) =>
+      includePath === "hw.h" ? header : undefined;
     try {
-      const items = await itemsAt("register R {\n    0x00 rw ", [], index);
+      const items = await itemsAt(
+        '#include "hw.h"\nregister R {\n    0x00 rw ',
+        [],
+        index,
+      );
       expect(
         items
           .filter((item) =>
@@ -874,7 +889,7 @@ describe("register member completions", () => {
           .map((item) => `${String(item.label)}: ${item.detail}`),
       ).toEqual(["Pair: struct (hw.h)", "Mode: type (hw.h)"]);
       // the global list names the header the same way
-      const global = await itemsAt("u32 x <- ", [], index);
+      const global = await itemsAt('#include "hw.h"\nu32 x <- ', [], index);
       expect(
         global
           .filter((item) => item.label === "Mode")
@@ -966,6 +981,26 @@ describe("plain completion of an included file's symbols", () => {
       internals.scanner.includeDependencies.set(file, nested ?? []);
     }
     internals.scanner.includeDependencies.set(DOCUMENT, directIncludes);
+    // The index is a fake without files on disk, so resolve each live
+    // include to the cached file of the same name
+    (
+      index as unknown as {
+        includeResolver: {
+          resolve: (includePath: string) => string | undefined;
+        };
+      }
+    ).includeResolver.resolve = (includePath) =>
+      directIncludes.find(
+        (included) => path.basename(included) === includePath,
+      );
+
+    // The document's own include directives, as the editor holds them
+    const includeLines = directIncludes.map(
+      (included) => `#include "${path.basename(included)}"`,
+    );
+    const content = [...includeLines, "u32 x <- "].join("\n");
+    const lines = content.split("\n");
+    const lastLine = lines.at(-1)!;
 
     try {
       const provider = new CnxCompletionProvider(
@@ -978,11 +1013,11 @@ describe("plain completion of an included file's symbols", () => {
       );
       const items = await provider.provideCompletionItems(
         editor.createMockTextDocument({
-          content: "u32 x <- ",
+          content,
           uri: vscode.Uri.file(DOCUMENT),
           fileName: DOCUMENT,
         }) as never,
-        new vscode.Position(0, 9),
+        new vscode.Position(lines.length - 1, lastLine.length),
         editor.createMockCancellationToken() as never,
         editor.createMockCompletionContext() as never,
       );

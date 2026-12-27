@@ -64,19 +64,30 @@ export default class SymbolResolver {
 
     const isTopLevel = chain.length === 1 && chain[0] === "global";
     if (chain.length === 0 || isTopLevel) {
-      return this.resolveWithoutParent(word, localSymbols, documentUri);
+      return this.resolveWithoutParent(
+        word,
+        localSymbols,
+        documentUri,
+        documentSource,
+      );
     }
 
     const parentId = SymbolResolver.walkChain(
       chain,
       documentSource,
       cursorLine,
-      this.workspaceSymbols(localSymbols, documentUri),
+      this.workspaceSymbols(localSymbols, documentUri, documentSource),
     );
     if (!parentId) {
       return undefined;
     }
-    return this.resolveWithParent(word, parentId, localSymbols, documentUri);
+    return this.resolveWithParent(
+      word,
+      parentId,
+      localSymbols,
+      documentUri,
+      documentSource,
+    );
   }
 
   /**
@@ -103,6 +114,7 @@ export default class SymbolResolver {
     parentName: string,
     localSymbols: ISymbolInfo[],
     documentUri: vscode.Uri,
+    source?: string,
   ): IResolvedSymbol | undefined {
     const local = findSymbolByName(localSymbols, word, parentName);
     if (local) return { ...local, source: "local" };
@@ -119,6 +131,7 @@ export default class SymbolResolver {
         word,
         documentUri,
         parentName,
+        source,
       );
       if (def) return { ...def, source: "workspace" };
     }
@@ -133,12 +146,18 @@ export default class SymbolResolver {
     word: string,
     localSymbols: ISymbolInfo[],
     documentUri: vscode.Uri,
+    source?: string,
   ): IResolvedSymbol | undefined {
     const local = findSymbolWithFallback(localSymbols, word);
     if (local) return { ...local, source: "local" };
 
     if (this.workspaceIndex) {
-      const def = this.workspaceIndex.findDefinition(word, documentUri);
+      const def = this.workspaceIndex.findDefinition(
+        word,
+        documentUri,
+        undefined,
+        source,
+      );
       if (def) return { ...def, source: "workspace" };
     }
 
@@ -163,12 +182,13 @@ export default class SymbolResolver {
     cursorLine: number,
     localSymbols: ISymbolInfo[],
     documentUri: vscode.Uri,
+    includeSource?: string,
   ): string | null {
     return SymbolResolver.walkChain(
       chain,
       documentSource,
       cursorLine,
-      this.visibleSymbols(localSymbols, documentUri),
+      this.visibleSymbols(localSymbols, documentUri, includeSource),
     );
   }
 
@@ -248,11 +268,16 @@ export default class SymbolResolver {
     parentName: string,
     localSymbols: ISymbolInfo[],
     documentUri: vscode.Uri,
+    includeSource?: string,
   ): ISymbolInfo[] {
     const seen = new Set<string>();
     const result: ISymbolInfo[] = [];
 
-    for (const sym of this.visibleSymbols(localSymbols, documentUri)) {
+    for (const sym of this.visibleSymbols(
+      localSymbols,
+      documentUri,
+      includeSource,
+    )) {
       const key = sym.id ?? sym.fullName;
       if (sym.parentId !== parentName || seen.has(key)) continue;
       seen.add(key);
@@ -273,12 +298,13 @@ export default class SymbolResolver {
   private visibleSymbols(
     localSymbols: ISymbolInfo[],
     documentUri: vscode.Uri,
+    source?: string,
   ): ISymbolInfo[] {
     if (!this.workspaceIndex) return localSymbols;
 
     return [
       ...localSymbols,
-      ...this.workspaceIndex.getIncludedSymbols(documentUri),
+      ...this.workspaceIndex.getIncludedSymbols(documentUri, source),
     ];
   }
 
@@ -290,13 +316,14 @@ export default class SymbolResolver {
   private workspaceSymbols(
     localSymbols: ISymbolInfo[],
     documentUri: vscode.Uri,
+    source?: string,
   ): ISymbolInfo[] {
     if (!this.workspaceIndex) return localSymbols;
 
     return [
       ...localSymbols,
       ...this.workspaceIndex.getAllSymbols(),
-      ...this.workspaceIndex.getIncludedSymbols(documentUri),
+      ...this.workspaceIndex.getIncludedSymbols(documentUri, source),
     ];
   }
 }
