@@ -108,8 +108,9 @@ export default class IncludeResolver {
     for (const config of this.configs) {
       if (!config.workspaceRoot) continue;
       const root = path.resolve(config.workspaceRoot);
+      const rootWithSep = root.endsWith(path.sep) ? root : root + path.sep;
       const within =
-        resolvedFile === root || resolvedFile.startsWith(root + path.sep);
+        resolvedFile === root || resolvedFile.startsWith(rootWithSep);
       if (within && root.length > bestLength) {
         best = config;
         bestLength = root.length;

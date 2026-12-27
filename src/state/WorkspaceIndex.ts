@@ -165,6 +165,19 @@ export default class WorkspaceIndex {
   }
 
   /**
+   * Index the files the live document includes, so their symbols can be read
+   * before the include is saved. The document's saved include edges are not
+   * changed.
+   */
+  async ensureIncludedFilesIndexed(
+    uri: vscode.Uri,
+    source: string,
+  ): Promise<void> {
+    const includedPaths = this.resolveIncludedPaths(source, uri.fsPath);
+    await this.scanner.indexIncludedFiles(includedPaths);
+  }
+
+  /**
    * Get all symbols a file can see through its includes: the files it
    * includes and, through them, the files those include. cnx accepts a name
    * that is reached through an include of an include.

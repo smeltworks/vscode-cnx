@@ -38,6 +38,17 @@ interface IWordRange {
 export default class SymbolResolver {
   constructor(private readonly workspaceIndex: WorkspaceIndex | null) {}
 
+  /**
+   * Index the files the live document includes, so providers can read their
+   * symbols before the include is saved.
+   */
+  async ensureIncludedFilesIndexed(
+    uri: vscode.Uri,
+    source: string,
+  ): Promise<void> {
+    await this.workspaceIndex?.ensureIncludedFilesIndexed?.(uri, source);
+  }
+
   // --------------------------------------------------------------------------
   // resolveAtPosition
   // --------------------------------------------------------------------------

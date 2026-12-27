@@ -298,6 +298,35 @@ describe("IncludeResolver with several workspace folders", () => {
     fs.rmSync(outsideDir, { recursive: true });
   });
 
+  it("treats a drive root as a workspace folder root", () => {
+    const driveRoot = path.parse(root).root;
+    const subDir = path.join(root, "sub");
+    fs.mkdirSync(subDir, { recursive: true });
+    const defs = path.join(subDir, "defs.h");
+    fs.writeFileSync(defs, "// defs");
+    const main = path.join(root, "main.cnx");
+    fs.writeFileSync(main, "");
+
+    const resolver = new IncludeResolver();
+    resolver.updateConfigs([
+      {
+        workspaceRoot: first,
+        localIncludePaths: [first],
+        sdkIncludePaths: [],
+        excludePatterns: [],
+      },
+      {
+        workspaceRoot: driveRoot,
+        localIncludePaths: [subDir],
+        sdkIncludePaths: [],
+        excludePatterns: [],
+      },
+    ]);
+
+    // The drive root must match files below it, not fail on a doubled separator
+    expect(resolver.resolve("defs.h", main, false)).toBe(path.resolve(defs));
+  });
+
   it("resolves includes through the live text's folder config", () => {
     const driver = path.join(second, "driver.cnx");
     fs.writeFileSync(driver, "scope Driver { }\n");

@@ -201,6 +201,21 @@ export default class WorkspaceScanner {
   }
 
   /**
+   * Index included files by path without changing any including document's
+   * saved include edges. `.cnx` targets go through the cnx parser and follow
+   * their own saved includes; other targets go through the header parser.
+   */
+  async indexIncludedFiles(paths: string[]): Promise<void> {
+    for (const includedPath of paths) {
+      if (includedPath.endsWith(".cnx")) {
+        await this.indexFile(vscode.Uri.file(includedPath));
+      } else {
+        await this.indexHeaderFile(vscode.Uri.file(includedPath));
+      }
+    }
+  }
+
+  /**
    * Index a header file (.h or .c) using the server's C parser
    */
   private async indexHeaderFile(uri: vscode.Uri): Promise<void> {

@@ -26,6 +26,8 @@ const FILES: Record<string, string> = {
   "unsaved/driver.cnx": DRIVER,
   "deleted/main.cnx": WITH_INCLUDE,
   "deleted/driver.cnx": DRIVER,
+  "header/main.cnx": "u32 x <- 0;\n",
+  "header/board.h": "typedef struct { int pins; } BoardType;\n",
 };
 
 // Issue #39: the include graph must match what cnx sees for the text in the
@@ -124,5 +126,35 @@ describeIntegration("Driver. in a file that includes driver.cnx", () => {
     expect(await driverMembers(["deleted"], "deleted/main.cnx", USE)).toEqual(
       [],
     );
+  });
+
+  it("indexes a header whose include is typed and not yet saved", async () => {
+    const index = createWorkspaceIndex(client);
+    await index.initialize([
+      { uri: uriOf("header"), name: "header", index: 0 },
+    ]);
+    await vi.waitFor(() => expect(index.getStats().filesIndexed).toBe(1));
+    await index.getSymbolsForFileAsync(uriOf("header/main.cnx"));
+
+    const content = '#include "board.h"\n\nu32 x <- ';
+    const editor = vscode as unknown as typeof import("../../__mocks__/vscode");
+    const document = editor.createMockTextDocument({
+      content,
+      uri: uriOf("header/main.cnx"),
+      fileName: uriOf("header/main.cnx").fsPath,
+    });
+    const provider = new CnxCompletionProvider(
+      new SymbolResolver(index),
+      index,
+      { debug: () => {}, serverClient: client } as never,
+    );
+    const items = await provider.provideCompletionItems(
+      document as never,
+      new vscode.Position(2, 9),
+      editor.createMockCancellationToken() as never,
+      editor.createMockCompletionContext() as never,
+    );
+
+    expect(completionNames(items)).toContain("BoardType");
   });
 });

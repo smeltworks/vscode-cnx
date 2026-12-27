@@ -644,6 +644,9 @@ export default class CnxHoverProvider implements vscode.HoverProvider {
         ? [...parseResult.symbols, ...structFields]
         : parseResult.symbols;
 
+    // Index live includes so their symbols are readable before saving
+    await this.resolver.ensureIncludedFilesIndexed(document.uri, source);
+
     // Delegate symbol resolution to SymbolResolver
     const resolved = this.resolver.resolveAtPosition(
       lineText,

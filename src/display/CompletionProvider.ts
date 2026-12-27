@@ -422,9 +422,14 @@ export default class CnxCompletionProvider
     );
 
     // Ensure current file is indexed for cross-file include resolution.
-    // This populates includeDependencies so getIncludedSymbols() works.
+    // This populates includeDependencies so getIncludedSymbols() works, and
+    // indexes live includes that are not saved yet.
     if (this.workspaceIndex) {
       await this.workspaceIndex.getSymbolsForFileAsync(document.uri);
+      await this.workspaceIndex.ensureIncludedFilesIndexed(
+        document.uri,
+        source,
+      );
     }
 
     // Check for member access context (after a dot)
