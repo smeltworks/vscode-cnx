@@ -2,7 +2,7 @@
   "name": "vscode-cnx",
   "displayName": "cnx",
   "description": "Syntax highlighting, live C preview, and IntelliSense for cnx, a safer C for embedded systems",
-  "version": "1.0.0",
+  "version": "0.5.0",
   "publisher": "smeltworks",
   "license": "MIT",
   "icon": "images/icon.png",
