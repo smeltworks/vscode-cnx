@@ -125,6 +125,27 @@ jobs:
           path: ./coverage
 
   # ============================================================================
+  # PARALLEL GROUP 2: Windows tests (spawns .cmd shims through cmd.exe)
+  # ============================================================================
+  windows-tests:
+    name: Unit Tests (Windows)
+    runs-on: windows-latest
+    needs: [build]
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Volta
+        uses: volta-cli/action@v4
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run tests
+        run: npm test
+
+  # ============================================================================
   # PARALLEL GROUP 2: Package verification
   # ============================================================================
   package:
@@ -210,7 +231,7 @@ jobs:
   all-checks-passed:
     name: All Checks Passed
     runs-on: ubuntu-latest
-    needs: [lint, build, unit-tests, package, sonar]
+    needs: [lint, build, unit-tests, windows-tests, package, sonar]
     if: always()
 
     steps:
@@ -220,6 +241,7 @@ jobs:
           [ "${{ needs.lint.result }}" != "success" ] && echo "❌ Static Analysis" && FAILED=1 || echo "✅ Static Analysis"
           [ "${{ needs.build.result }}" != "success" ] && echo "❌ Build" && FAILED=1 || echo "✅ Build"
           [ "${{ needs.unit-tests.result }}" != "success" ] && echo "❌ Unit Tests" && FAILED=1 || echo "✅ Unit Tests"
+          [ "${{ needs.windows-tests.result }}" != "success" ] && echo "❌ Unit Tests (Windows)" && FAILED=1 || echo "✅ Unit Tests (Windows)"
           [ "${{ needs.package.result }}" != "success" ] && echo "❌ Package" && FAILED=1 || echo "✅ Package"
           [ "${{ needs.sonar.result }}" != "success" ] && echo "❌ SonarCloud" && FAILED=1 || echo "✅ SonarCloud"
           [ $FAILED -eq 1 ] && exit 1 || echo "::notice::All checks passed!"

@@ -81,8 +81,18 @@ describe("CnxServerClient lifecycle", () => {
 
   beforeEach(() => {
     folder = fs.mkdtempSync(path.join(os.tmpdir(), "cnx-stand-in-"));
-    standIn.path = path.join(folder, "cnx");
-    fs.writeFileSync(standIn.path, STAND_IN_SERVER, { mode: 0o755 });
+    if (process.platform === "win32") {
+      const script = path.join(folder, "cnx-stand-in.js");
+      fs.writeFileSync(script, STAND_IN_SERVER);
+      standIn.path = path.join(folder, "cnx.cmd");
+      fs.writeFileSync(
+        standIn.path,
+        `@echo off\r\n"${process.execPath}" "%~dp0${path.basename(script)}" %*\r\n`,
+      );
+    } else {
+      standIn.path = path.join(folder, "cnx");
+      fs.writeFileSync(standIn.path, STAND_IN_SERVER, { mode: 0o755 });
+    }
 
     logged = [];
     client = new CnxServerClient({
@@ -97,6 +107,7 @@ describe("CnxServerClient lifecycle", () => {
     delete process.env.STAND_IN_REQUEST_LOG;
     delete process.env.STAND_IN_PROCESS_ID_FILE;
     delete process.env.STAND_IN_IGNORES_SHUTDOWN;
+    delete process.env.CNX_LITERAL_DIR;
     vi.restoreAllMocks();
     fs.rmSync(folder, { recursive: true, force: true });
   });
@@ -108,6 +119,25 @@ describe("CnxServerClient lifecycle", () => {
     expect(await client.getVersion()).toBeNull();
     expect(await client.initialize("/work")).toBe(false);
   });
+
+  it.runIf(process.platform === "win32")(
+    "starts a Windows shim under a directory with literal percent signs",
+    async () => {
+      process.env.CNX_LITERAL_DIR = "expanded-away";
+      const shimFolder = path.join(folder, "%CNX_LITERAL_DIR%");
+      fs.mkdirSync(shimFolder, { recursive: true });
+      const script = path.join(shimFolder, "cnx-stand-in.js");
+      fs.writeFileSync(script, STAND_IN_SERVER);
+      standIn.path = path.join(shimFolder, "cnx.cmd");
+      fs.writeFileSync(
+        standIn.path,
+        `@echo off\r\n"${process.execPath}" "%~dp0${path.basename(script)}" %*\r\n`,
+      );
+
+      expect(await client.start()).toBe(true);
+      expect(client.isRunning()).toBe(true);
+    },
+  );
 
   it("starts once, however often it is asked", async () => {
     expect(await client.start()).toBe(true);
@@ -143,12 +173,12 @@ describe("CnxServerClient lifecycle", () => {
   });
 
   it("gives up on a request the server never answers", async () => {
+    await client.start();
     vi.spyOn(vscode.workspace, "getConfiguration").mockReturnValue({
       ...vscode.workspace.getConfiguration(),
       get: <T>(key: string, fallback?: T) =>
         key === "serverTimeout" ? (50 as T) : fallback,
     });
-    await client.start();
 
     await expect(client.parseCHeader("silent")).rejects.toThrow(
       "Request parseCHeader timed out after 50ms",

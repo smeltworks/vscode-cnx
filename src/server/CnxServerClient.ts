@@ -12,6 +12,7 @@ import { SERVER_SHUTDOWN_TIMEOUT_MS } from "../constants/serverShutdownTimeoutMs
 import resolveServerBinary, {
   SERVER_INSTALL_HINT,
 } from "./resolveServerBinary";
+import { buildServerSpawn, stopServerProcess } from "./serverSpawn";
 import type { ISymbolInfo } from "../types/symbolInfo";
 
 export type { ISymbolInfo } from "../types/symbolInfo";
@@ -121,19 +122,21 @@ class CnxServerClient {
       this.serverPath = serverPath;
       this.outputChannel.appendLine(`Starting cnx server: ${serverPath}`);
 
-      // Check if this is a TypeScript file (development mode)
-      const args = ["--serve"];
-      let command = serverPath;
-
-      if (serverPath.endsWith(".ts")) {
-        // Development mode: use tsx to run TypeScript
-        command = "npx";
-        args.unshift("tsx", serverPath);
+      const launch = buildServerSpawn(serverPath);
+      if (launch.missing) {
+        this.outputChannel.appendLine(
+          `Failed to start server: ${serverPath} not found`,
+        );
+        this.outputChannel.appendLine(SERVER_INSTALL_HINT);
+        vscode.window.showWarningMessage(SERVER_INSTALL_HINT);
+        this.isStarting = false;
+        return false;
       }
 
-      this.process = spawn(command, args, {
+      this.process = spawn(launch.command, launch.args, {
         stdio: ["pipe", "pipe", "pipe"],
         shell: false,
+        windowsVerbatimArguments: launch.windowsVerbatimArguments,
       });
 
       // Set up readline for stdout
@@ -237,8 +240,9 @@ class CnxServerClient {
    * nothing restarts the server after it.
    */
   private terminate(): void {
-    this.process?.removeAllListeners("exit");
-    this.process?.kill();
+    const server = this.process;
+    if (!server) return;
+    stopServerProcess(server);
     this.cleanup();
   }
 
