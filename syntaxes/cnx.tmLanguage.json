@@ -36,7 +36,26 @@
       "patterns": [
         {
           "name": "meta.preprocessor.cnx",
-          "match": "^\\s*#\\s*(include|define|ifdef|ifndef|endif|else|elif|pragma|error|warning)\\b.*$"
+          "begin": "^\\s*(#\\s*pragma)\\b(?:[ \\t]+([a-zA-Z_][a-zA-Z0-9_]*))?",
+          "beginCaptures": {
+            "1": { "name": "keyword.control.directive.pragma.cnx" },
+            "2": { "name": "keyword.other.pragma.cnx" }
+          },
+          "end": "(?=/\\*)|$",
+          "patterns": [
+            {
+              "name": "comment.line.double-slash.cnx",
+              "match": "//.*$"
+            },
+            {
+              "name": "constant.language.pragma-value.cnx",
+              "match": "[a-zA-Z0-9_][a-zA-Z0-9_.+\\-]*"
+            }
+          ]
+        },
+        {
+          "name": "meta.preprocessor.cnx",
+          "match": "^\\s*#\\s*(include|define|ifdef|ifndef|endif|else|elif|error|warning)\\b.*$"
         }
       ]
     },

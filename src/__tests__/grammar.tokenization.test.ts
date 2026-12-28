@@ -21,6 +21,7 @@ const FIXTURE_FILES = [
   "register-groups.cnx",
   "brace-next-line.cnx",
   "templates.cnx",
+  "pragma.cnx",
 ];
 
 interface IToken {
@@ -667,6 +668,61 @@ describe("shipped grammar tokenization", () => {
       expect(scopesOn("> can4;", ">")).toContain(
         "punctuation.definition.template.end.cnx",
       );
+    });
+  });
+  describe("pragmas (#12)", () => {
+    const scopesOn = (lineText: string, token: string): string[] =>
+      scopesOf(renderedFixture("pragma.cnx"), lineText, token);
+
+    it("scopes directive, key, value and trailing comment", () => {
+      const line = "#pragma target cortex-m0+ // smallest ARM target";
+      expect(scopesOn(line, "#pragma")).toContain(
+        "keyword.control.directive.pragma.cnx",
+      );
+      expect(scopesOn(line, "#pragma")).toContain("meta.preprocessor.cnx");
+      expect(scopesOn(line, "target")).toContain("keyword.other.pragma.cnx");
+      expect(scopesOn(line, "cortex-m0+")).toContain(
+        "constant.language.pragma-value.cnx",
+      );
+      expect(scopesOn(line, "// smallest ARM target")).toContain(
+        "comment.line.double-slash.cnx",
+      );
+    });
+
+    it("scopes values with dots, plus and minus", () => {
+      const rendered = tokenize("#pragma foo a+b.c-d\n#pragma target cortex\n");
+      const values = "#pragma foo a+b.c-d";
+      expect(scopesOf(rendered, values, "foo")).toContain(
+        "keyword.other.pragma.cnx",
+      );
+      expect(scopesOf(rendered, values, "a+b.c-d")).toContain(
+        "constant.language.pragma-value.cnx",
+      );
+      expect(scopesOf(rendered, "#pragma target cortex", "cortex")).toContain(
+        "constant.language.pragma-value.cnx",
+      );
+    });
+
+    it("ends before a multiline block comment and resumes code after it", () => {
+      const rendered = tokenize(
+        "#pragma target cortex-m0+ /* board\n*/ u8 count <- 0;\n",
+      );
+      expect(
+        scopesOf(rendered, "#pragma target cortex-m0+ /* board", "cortex-m0+"),
+      ).toContain("constant.language.pragma-value.cnx");
+      expect(
+        scopesOf(rendered, "#pragma target cortex-m0+ /* board", "/* board"),
+      ).toContain("comment.block.cnx");
+      const declaration = scopesOf(rendered, "*/ u8 count <- 0;", "u8");
+      expect(declaration).toContain("storage.type.cnx");
+      expect(declaration).not.toContain("constant.language.pragma-value.cnx");
+    });
+
+    it("keeps other preprocessor directives meta", () => {
+      const rendered = tokenize('#include "hw.h"\n');
+      expect(
+        scopesOf(rendered, '#include "hw.h"', '#include "hw.h"'),
+      ).toContain("meta.preprocessor.cnx");
     });
   });
 });

@@ -1,5 +1,6 @@
-import { describe, it, expect } from "vitest";
+import { afterAll, beforeAll, describe, it, expect, vi } from "vitest";
 import * as fs from "node:fs";
+import * as os from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import CnxCompletionProvider, {
@@ -1209,5 +1210,151 @@ describe("plain completion of an included file's symbols", () => {
       .filter((item) => item.label === "status")
       .map((item) => item.insertText ?? item.label);
     expect(inserted).toEqual(["status", "status()"]);
+  });
+});
+
+// Issue #12: #pragma keys and catalog target names
+describe("pragma completions", () => {
+  const hostPlatform = `${process.platform}-${process.arch}`;
+  const CATALOG = `struct TargetDescription {
+    string<24> name;
+    u8 word_size;
+    bool big_endian;
+    bool interrupt_mask;
+    string<32> toolchain_triple;
+    string<16> toolchain_cpu;
+    string<16> host_platform;
+}
+TargetDescription CORTEX_M7 <- {
+    name: "cortex-m7",
+    word_size: 32,
+    big_endian: false,
+    interrupt_mask: true,
+    toolchain_triple: "",
+    toolchain_cpu: "",
+    host_platform: "${hostPlatform}"
+};
+TargetAlias TEENSY41 <- { name: "teensy41", target: "cortex-m7" };
+TargetDescription CORTEX_M0_PLUS <- {
+    name: "cortex-m0+",
+    word_size: 32,
+    big_endian: false,
+    interrupt_mask: false,
+    toolchain_triple: "",
+    toolchain_cpu: "",
+    host_platform: ""
+};
+`;
+  let tempDir: string;
+  let restoreConfig: (() => void) | undefined;
+
+  beforeAll(() => {
+    tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "cnx-pragma-"));
+    const binary = path.join(tempDir, "bin", "cnx");
+    const catalog = path.join(tempDir, "targets", "targets.cnx");
+    fs.mkdirSync(path.dirname(binary), { recursive: true });
+    fs.mkdirSync(path.dirname(catalog), { recursive: true });
+    fs.writeFileSync(binary, "");
+    fs.writeFileSync(catalog, CATALOG);
+
+    const configSpy = vi
+      .spyOn(vscode.workspace, "getConfiguration")
+      .mockReturnValue({
+        ...vscode.workspace.getConfiguration(),
+        get: <T>(key: string, fallback?: T) =>
+          key === "serverPath" ? (binary as T) : fallback,
+      });
+    restoreConfig = () => configSpy.mockRestore();
+  });
+
+  afterAll(() => {
+    restoreConfig?.();
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  });
+
+  const itemsFor = async (
+    linePrefix: string,
+  ): Promise<vscode.CompletionItem[]> => {
+    const provider = new CnxCompletionProvider(new SymbolResolver(null));
+    return provider.provideCompletionItems(
+      editor.createMockTextDocument({ content: linePrefix }) as never,
+      new vscode.Position(0, linePrefix.length),
+      editor.createMockCancellationToken() as never,
+      editor.createMockCompletionContext() as never,
+    );
+  };
+
+  it("offers pragma keys after #pragma", async () => {
+    const items = await itemsFor("#pragma ");
+    expect(names(items)).toEqual([
+      "target",
+      "word_size",
+      "big_endian",
+      "interrupt_mask",
+    ]);
+    expect(items.every((item) => item.detail === "pragma key")).toBe(true);
+  });
+
+  it("offers keys for an indented or spaced directive and partial key", async () => {
+    expect(names(await itemsFor("    #pragma "))).toContain("word_size");
+    expect(names(await itemsFor("# pragma tar"))).toContain("target");
+  });
+
+  it("offers catalog target names after #pragma target", async () => {
+    const items = await itemsFor("#pragma target ");
+    expect(names(items)).toEqual([
+      "cortex-m7",
+      "cortex-m0+",
+      "teensy41",
+      "host",
+    ]);
+    expect(items.every((item) => item.detail === "target")).toBe(true);
+  });
+
+  it("offers targets while typing a name and not after a value", async () => {
+    expect(names(await itemsFor("#pragma target cor"))).toContain("cortex-m0+");
+    expect(names(await itemsFor("#pragma target host "))).toEqual([]);
+  });
+
+  it("skips extra spaces before a target name", async () => {
+    expect(names(await itemsFor("#pragma target   "))).toContain("cortex-m0+");
+    expect(names(await itemsFor("#pragma target   cor"))).toContain(
+      "cortex-m0+",
+    );
+  });
+
+  it("inserts a space when accepting a key after bare #pragma", async () => {
+    const line = "#pragma";
+    const items = await itemsFor(line);
+    const chosen = items.find((item) => item.label === "target");
+    expect(chosen).toBeDefined();
+    const range = chosen!.range as vscode.Range;
+    expect(range.start.character).toBe(line.length);
+    expect(range.end.character).toBe(line.length);
+    const inserted = String(chosen!.insertText ?? chosen!.label);
+    const edited =
+      line.slice(0, range.start.character) +
+      inserted +
+      line.slice(range.end.character);
+    expect(edited).toBe("#pragma target");
+  });
+
+  it("replaces the whole hyphenated target value when accepting", async () => {
+    const line = "#pragma target cortex-m";
+    const items = await itemsFor(line);
+    const chosen = items.find((item) => item.label === "cortex-m0+");
+    expect(chosen).toBeDefined();
+    const range = chosen!.range as vscode.Range;
+    expect(range.start.character).toBe("#pragma target ".length);
+    expect(range.end.character).toBe(line.length);
+    const edited =
+      line.slice(0, range.start.character) +
+      String(chosen!.label) +
+      line.slice(range.end.character);
+    expect(edited).toBe("#pragma target cortex-m0+");
+  });
+
+  it("does not offer global completions for other pragma keys", async () => {
+    expect(names(await itemsFor("#pragma word_size "))).toEqual([]);
   });
 });

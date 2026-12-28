@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import * as path from "node:path";
 import * as fs from "node:fs";
 import { ISymbolInfo } from "../server/CnxServerClient";
+import { loadTargetCatalog } from "../server/targetCatalog";
 import WorkspaceIndex from "../state/WorkspaceIndex";
 import SymbolResolver from "../state/SymbolResolver";
 import CnxExtensionContext from "../ExtensionContext";
@@ -389,6 +390,13 @@ export default class CnxCompletionProvider
       `cnx: provideCompletionItems called, linePrefix="${linePrefix}"`,
     );
 
+    const pragmaCompletions = this.getPragmaCompletions(
+      lineText,
+      position,
+      linePrefix,
+    );
+    if (pragmaCompletions) return pragmaCompletions;
+
     // Parse document to get symbols via server
     const source = document.getText();
     const parseResult = await this.extensionContext?.serverClient?.parseSymbols(
@@ -773,6 +781,67 @@ export default class CnxCompletionProvider
         vscode.CompletionItemKind.TypeParameter,
       );
       item.detail = "cnx type";
+      return item;
+    });
+  }
+
+  /**
+   * Complete `#pragma` keys and the target names after `#pragma target`.
+   * Returns null when the line is not a pragma line.
+   */
+  private getPragmaCompletions(
+    lineText: string,
+    position: vscode.Position,
+    linePrefix: string,
+  ): vscode.CompletionItem[] | null {
+    const match = /^\s*#\s*pragma(?:[ \t]+(.*))?$/.exec(linePrefix);
+    if (!match) return null;
+
+    const hasSeparator = match[1] !== undefined;
+    const rest = match[1] ?? "";
+    const restStart = linePrefix.length - rest.length;
+    const tokenRange = (start: number): vscode.Range => {
+      let end = start;
+      while (end < lineText.length && /[\w.+-]/.test(lineText[end])) end++;
+      return new vscode.Range(
+        new vscode.Position(position.line, start),
+        new vscode.Position(position.line, end),
+      );
+    };
+    const keyEnd = rest.search(/[ \t]/);
+    if (keyEnd === -1) {
+      const range = tokenRange(restStart);
+      const catalog = loadTargetCatalog();
+      return catalog.pragmaKeys.map((key) => {
+        const item = new vscode.CompletionItem(
+          key,
+          vscode.CompletionItemKind.Keyword,
+        );
+        item.detail = "pragma key";
+        item.range = range;
+        item.insertText = hasSeparator ? key : ` ${key}`;
+        return item;
+      });
+    }
+
+    const key = rest.slice(0, keyEnd);
+    const afterKey = rest.slice(keyEnd + 1);
+    const valuePrefix = afterKey.replace(/^[ \t]+/, "");
+    if (key !== "target" || /[ \t]/.test(valuePrefix)) {
+      return [];
+    }
+
+    const valueStart =
+      restStart + keyEnd + 1 + (afterKey.length - valuePrefix.length);
+    const range = tokenRange(valueStart);
+    const catalog = loadTargetCatalog();
+    return catalog.targetNames.map((name) => {
+      const item = new vscode.CompletionItem(
+        name,
+        vscode.CompletionItemKind.Constant,
+      );
+      item.detail = "target";
+      item.range = range;
       return item;
     });
   }
