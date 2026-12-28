@@ -12,6 +12,7 @@ import { SERVER_SHUTDOWN_TIMEOUT_MS } from "../constants/serverShutdownTimeoutMs
 import resolveServerBinary, {
   SERVER_INSTALL_HINT,
 } from "./resolveServerBinary";
+import { buildServerSpawn } from "./serverSpawn";
 import type { ISymbolInfo } from "../types/symbolInfo";
 
 export type { ISymbolInfo } from "../types/symbolInfo";
@@ -121,19 +122,12 @@ class CnxServerClient {
       this.serverPath = serverPath;
       this.outputChannel.appendLine(`Starting cnx server: ${serverPath}`);
 
-      // Check if this is a TypeScript file (development mode)
-      const args = ["--serve"];
-      let command = serverPath;
+      const launch = buildServerSpawn(serverPath);
 
-      if (serverPath.endsWith(".ts")) {
-        // Development mode: use tsx to run TypeScript
-        command = "npx";
-        args.unshift("tsx", serverPath);
-      }
-
-      this.process = spawn(command, args, {
+      this.process = spawn(launch.command, launch.args, {
         stdio: ["pipe", "pipe", "pipe"],
         shell: false,
+        windowsVerbatimArguments: launch.windowsVerbatimArguments,
       });
 
       // Set up readline for stdout
@@ -237,8 +231,20 @@ class CnxServerClient {
    * nothing restarts the server after it.
    */
   private terminate(): void {
-    this.process?.removeAllListeners("exit");
-    this.process?.kill();
+    const server = this.process;
+    if (!server) return;
+    server.removeAllListeners("exit");
+    if (process.platform === "win32" && server.pid) {
+      // A .cmd shim runs the real server as a child of cmd.exe; kill the tree
+      const killer = spawn(
+        "taskkill",
+        ["/pid", String(server.pid), "/t", "/f"],
+        { stdio: "ignore", windowsHide: true },
+      );
+      killer.on("error", () => server.kill());
+    } else {
+      server.kill();
+    }
     this.cleanup();
   }
 

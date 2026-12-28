@@ -81,8 +81,18 @@ describe("CnxServerClient lifecycle", () => {
 
   beforeEach(() => {
     folder = fs.mkdtempSync(path.join(os.tmpdir(), "cnx-stand-in-"));
-    standIn.path = path.join(folder, "cnx");
-    fs.writeFileSync(standIn.path, STAND_IN_SERVER, { mode: 0o755 });
+    if (process.platform === "win32") {
+      const script = path.join(folder, "cnx-stand-in.js");
+      fs.writeFileSync(script, STAND_IN_SERVER);
+      standIn.path = path.join(folder, "cnx.cmd");
+      fs.writeFileSync(
+        standIn.path,
+        `@echo off\r\n"${process.execPath}" "%~dp0${path.basename(script)}" %*\r\n`,
+      );
+    } else {
+      standIn.path = path.join(folder, "cnx");
+      fs.writeFileSync(standIn.path, STAND_IN_SERVER, { mode: 0o755 });
+    }
 
     logged = [];
     client = new CnxServerClient({
