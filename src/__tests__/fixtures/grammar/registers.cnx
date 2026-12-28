@@ -1,0 +1,29 @@
+#pragma target host
+
+scope Gpio {
+    public bitmap8 Pins { Ready[8], }
+
+    register Port {
+        0x00 rw u32 CTRL,
+        0x04 ro u8 STATUS,
+        0x08 rw u32[4] BUF,
+        0x10 rw this.Pins PIN,
+        0x14 rw u32 register,
+        0x18 rw u32 scope,
+        0x1c rw u32 this,
+    }
+
+    Port GPIO0(0x40000000);
+
+    public u32 read() {
+        return this.GPIO0.CTRL;
+    }
+}
+
+register R {
+    0x00 rw Gpio.Pins PIN,
+}
+R R0(0x40001000);
+
+register OneLine { 0x00 rw u32 A, }
+OneLine ONE(0x40002000);

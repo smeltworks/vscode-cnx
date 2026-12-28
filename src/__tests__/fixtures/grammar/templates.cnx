@@ -1,0 +1,78 @@
+#pragma target host
+
+u32 LIMIT <- 5;
+u32 COUNT <- 3;
+mut u32 count <- 0;
+mut u32 X <- 1;
+
+void check(bool first, bool second) {
+}
+
+void compare() {
+    if (COUNT < LIMIT) {
+        count <- LIMIT;
+    }
+    if (LIMIT > COUNT) {
+        count <- COUNT;
+    }
+    count +<- 1;
+    X <<<- 2;
+    COUNT < LIMIT;
+    COUNT < LIMIT
+    ;
+    COUNT < LIMIT /* upper bound */ && COUNT /* lower bound */ > 0;
+    check(
+        COUNT < LIMIT,
+        COUNT > 0
+    );
+    return;
+}
+
+FlexCAN_T4<
+    CAN1,
+    RX_SIZE_256,
+    TX_SIZE_16
+> can2;
+
+FlexCAN_T4<CAN1, RX_SIZE_256, TX_SIZE_16> can1;
+
+FlexCAN_T4<CAN1, /* controller; bus */ RX_SIZE_256, TX_SIZE_16> can3;
+
+FlexCAN_T4<CAN1, // controller; bus
+    RX_SIZE_256, TX_SIZE_16
+> can4;
+
+void use(
+    FlexCAN_T4<CAN1,
+        RX_SIZE_256, TX_SIZE_16> bus
+) {
+}
+
+void nested(
+    Pair<FIRST,
+        Box<SECOND> > value
+) {
+}
+
+FlexCAN_T4<CAN1,
+    RX_SIZE_256,
+    TX_SIZE_16
+> can5;
+
+FlexCAN_T4< /* controller
+    selection */ CAN1, RX_SIZE_256, TX_SIZE_16
+> can6;
+
+FlexCAN_T4<CAN1
+    , RX_SIZE_256, TX_SIZE_16
+> can7;
+
+mut FlexCAN_T4<CAN1,
+    RX_SIZE_256, TX_SIZE_16> can8;
+
+mut FIFO<
+    16
+> queue1;
+
+FIFO<16,
+    32> queue2;

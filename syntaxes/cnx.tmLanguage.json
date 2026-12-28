@@ -7,6 +7,8 @@
     { "include": "#preprocessor" },
     { "include": "#registers" },
     { "include": "#bitmaps" },
+    { "include": "#parameter-parens" },
+    { "include": "#expression-parens" },
     { "include": "#template-types" },
     { "include": "#scope-access" },
     { "include": "#c-interop" },
@@ -94,25 +96,34 @@
       "patterns": [
         {
           "name": "meta.register.declaration.cnx",
-          "begin": "\\b(register)\\s+(\\w+)\\s*(\\{)",
+          "begin": "\\b(register)\\s+(\\w+)",
           "beginCaptures": {
             "1": { "name": "keyword.declaration.register.cnx" },
-            "2": { "name": "entity.name.type.register.cnx" },
-            "3": { "name": "punctuation.definition.block.begin.cnx" }
+            "2": { "name": "entity.name.type.register.cnx" }
           },
-          "end": "(\\})",
-          "endCaptures": {
-            "1": { "name": "punctuation.definition.block.end.cnx" }
-          },
+          "end": "(?<=\\})|(?=[^\\s/{])(?!(?://|/\\*))",
           "patterns": [
             { "include": "#comments" },
-            { "include": "#register-group" },
-            { "include": "#register-member" },
-            { "include": "#literals" },
-            { "include": "#operators" },
-            { "include": "#keywords" },
-            { "include": "#types" },
-            { "include": "#register-offset-name" }
+            {
+              "begin": "(\\{)",
+              "beginCaptures": {
+                "1": { "name": "punctuation.definition.block.begin.cnx" }
+              },
+              "end": "(\\})",
+              "endCaptures": {
+                "1": { "name": "punctuation.definition.block.end.cnx" }
+              },
+              "patterns": [
+                { "include": "#comments" },
+                { "include": "#register-group" },
+                { "include": "#register-member" },
+                { "include": "#literals" },
+                { "include": "#operators" },
+                { "include": "#keywords" },
+                { "include": "#types" },
+                { "include": "#register-offset-name" }
+              ]
+            }
           ]
         }
       ]
@@ -163,19 +174,28 @@
       "patterns": [
         {
           "name": "meta.bitmap.declaration.cnx",
-          "begin": "\\b(bitmap(?:8|16|24|32))\\s+(\\w+)\\s*(\\{)",
+          "begin": "\\b(bitmap(?:8|16|24|32))\\s+(\\w+)",
           "beginCaptures": {
             "1": { "name": "storage.type.bitmap.cnx" },
-            "2": { "name": "entity.name.type.bitmap.cnx" },
-            "3": { "name": "punctuation.definition.block.begin.cnx" }
+            "2": { "name": "entity.name.type.bitmap.cnx" }
           },
-          "end": "(\\})",
-          "endCaptures": {
-            "1": { "name": "punctuation.definition.block.end.cnx" }
-          },
+          "end": "(?<=\\})|(?=[^\\s/{])(?!(?://|/\\*))",
           "patterns": [
-            { "include": "#bitmap-field" },
-            { "include": "#comments" }
+            { "include": "#comments" },
+            {
+              "begin": "(\\{)",
+              "beginCaptures": {
+                "1": { "name": "punctuation.definition.block.begin.cnx" }
+              },
+              "end": "(\\})",
+              "endCaptures": {
+                "1": { "name": "punctuation.definition.block.end.cnx" }
+              },
+              "patterns": [
+                { "include": "#bitmap-field" },
+                { "include": "#comments" }
+              ]
+            }
           ]
         }
       ]
@@ -226,35 +246,152 @@
     "template-types": {
       "patterns": [
         {
-          "comment": "C++ template instantiation (e.g., FlexCAN_T4<CAN1, RX_SIZE_256>). Requires uppercase start to avoid false positives with comparison operators like 'if (x < y)'",
+          "comment": "Multiline template declaration with a comma after its first argument on the opening line; optional modifiers and any type name",
+          "begin": "(?<=^[ \\t]*(?:(?:public|private|mut|volatile|static|atomic|clamp|wrap)[ \\t]+)*)([A-Z_][A-Za-z0-9_]*)\\s*(<)(?![<=-])(?=(?:[ \\t]|(?>/\\*.*?\\*/))*(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+)(?:[ \\t]|(?>/\\*.*?\\*/))*,)",
+          "beginCaptures": {
+            "1": { "name": "entity.name.type.template.cnx" },
+            "2": { "name": "punctuation.definition.template.begin.cnx" }
+          },
+          "end": "(>)|(?=[;{}()])",
+          "endCaptures": {
+            "1": { "name": "punctuation.definition.template.end.cnx" }
+          },
+          "patterns": [
+            { "include": "#comments" },
+            { "include": "#template-argument" }
+          ]
+        },
+        {
+          "comment": "Multiline template declaration with an explicit modifier before the type, which is a declaration-only signal",
+          "begin": "(?<=^[ \\t]*(?:(?:public|private|mut|volatile|static|atomic|clamp|wrap)[ \\t]+)+)([A-Z_][A-Za-z0-9_]*)\\s*(<)(?![<=-])(?=(?:(?:[ \\t]|(?>/\\*.*?\\*/))*(?:$|//[^\\n]*$|/\\*(?:(?!\\*/)[^\\n])*$)|(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+)(?:[ \\t]|(?>/\\*.*?\\*/))*(?:$|//[^\\n]*$)))",
+          "beginCaptures": {
+            "1": { "name": "entity.name.type.template.cnx" },
+            "2": { "name": "punctuation.definition.template.begin.cnx" }
+          },
+          "end": "(>)|(?=[;{}()])",
+          "endCaptures": {
+            "1": { "name": "punctuation.definition.template.end.cnx" }
+          },
+          "patterns": [
+            { "include": "#comments" },
+            { "include": "#template-argument" }
+          ]
+        },
+        {
+          "comment": "Top-level multiline template declaration with a lowercase type name; ambiguous unmodified openers prefer comparison highlighting",
+          "begin": "^([A-Z_][A-Za-z0-9_]*[a-z][A-Za-z0-9_]*)\\s*(<)(?![<=-])(?=(?:(?:[ \\t]|(?>/\\*.*?\\*/))*(?:$|//[^\\n]*$|/\\*(?:(?!\\*/)[^\\n])*$)|(?:[A-Za-z_][A-Za-z0-9_]*|[0-9]+)(?:[ \\t]|(?>/\\*.*?\\*/))*(?:$|//[^\\n]*$)))",
+          "beginCaptures": {
+            "1": { "name": "entity.name.type.template.cnx" },
+            "2": { "name": "punctuation.definition.template.begin.cnx" }
+          },
+          "end": "(>)|(?=[;{}()])",
+          "endCaptures": {
+            "1": { "name": "punctuation.definition.template.end.cnx" }
+          },
+          "patterns": [
+            { "include": "#comments" },
+            { "include": "#template-argument" }
+          ]
+        },
+        {
+          "include": "#template-single-line"
+        }
+      ]
+    },
+    "template-argument": {
+      "patterns": [
+        {
+          "comment": "Nested template instantiation inside template arguments",
           "begin": "\\b([A-Z_][A-Za-z0-9_]*)\\s*(<)",
           "beginCaptures": {
             "1": { "name": "entity.name.type.template.cnx" },
             "2": { "name": "punctuation.definition.template.begin.cnx" }
           },
-          "end": "(>)",
+          "end": "(>)|(?=[;{}()])",
           "endCaptures": {
             "1": { "name": "punctuation.definition.template.end.cnx" }
           },
           "patterns": [
-            {
-              "comment": "Template argument - identifier (type or constant)",
-              "match": "\\b([A-Z_][A-Za-z0-9_]*)\\b",
-              "captures": {
-                "1": { "name": "entity.name.type.template-argument.cnx" }
-              }
-            },
-            {
-              "comment": "Template argument - number",
-              "match": "\\b([0-9]+)\\b",
-              "captures": {
-                "1": { "name": "constant.numeric.template-argument.cnx" }
-              }
-            },
-            {
-              "name": "punctuation.separator.template.cnx",
-              "match": ","
-            }
+            { "include": "#comments" },
+            { "include": "#template-argument" }
+          ]
+        },
+        {
+          "comment": "Template argument - identifier (type or constant)",
+          "match": "\\b([A-Z_][A-Za-z0-9_]*)\\b",
+          "captures": {
+            "1": { "name": "entity.name.type.template-argument.cnx" }
+          }
+        },
+        {
+          "comment": "Template argument - number",
+          "match": "\\b([0-9]+)\\b",
+          "captures": {
+            "1": { "name": "constant.numeric.template-argument.cnx" }
+          }
+        },
+        {
+          "name": "punctuation.separator.template.cnx",
+          "match": ","
+        }
+      ]
+    },
+    "template-single-line": {
+      "patterns": [
+        {
+          "comment": "Single-line template instantiation anywhere (e.g., a parameter). Requires template-shaped arguments so assignments (<-) and comparisons (<) do not open a template",
+          "begin": "\\b([A-Z_][A-Za-z0-9_]*)\\s*(<)(?![<=-])(?=(?:[\\w\\s,<>]|(?>/\\*.*?\\*/))*>)",
+          "beginCaptures": {
+            "1": { "name": "entity.name.type.template.cnx" },
+            "2": { "name": "punctuation.definition.template.begin.cnx" }
+          },
+          "end": "(>)|(?=[;{}()])",
+          "endCaptures": {
+            "1": { "name": "punctuation.definition.template.end.cnx" }
+          },
+          "patterns": [
+            { "include": "#comments" },
+            { "include": "#template-argument" }
+          ]
+        }
+      ]
+    },
+    "parameter-parens": {
+      "patterns": [
+        {
+          "begin": "(?<=\\b(?:u8|u16|u32|u64|i8|i16|i32|i64|f32|f64|bool|void|string|ISR|[A-Z][A-Za-z0-9_]*)\\s+[A-Za-z_][A-Za-z0-9_]*\\s*)\\(",
+          "end": "\\)",
+          "patterns": [
+            { "include": "#comments" },
+            { "include": "#expression-parens" },
+            { "include": "#template-types" },
+            { "include": "#scope-access" },
+            { "include": "#c-interop" },
+            { "include": "#keywords" },
+            { "include": "#types" },
+            { "include": "#operators" },
+            { "include": "#literals" },
+            { "include": "#strings" }
+          ]
+        }
+      ]
+    },
+    "expression-parens": {
+      "patterns": [
+        {
+          "begin": "\\(",
+          "end": "\\)",
+          "patterns": [
+            { "include": "#comments" },
+            { "include": "#expression-parens" },
+            { "include": "#template-single-line" },
+            { "include": "#scope-access" },
+            { "include": "#c-interop" },
+            { "include": "#keywords" },
+            { "include": "#types" },
+            { "include": "#operators" },
+            { "include": "#literals" },
+            { "include": "#strings" }
           ]
         }
       ]
