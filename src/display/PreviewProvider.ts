@@ -1,5 +1,6 @@
 import * as vscode from "vscode";
 import * as crypto from "node:crypto";
+import * as path from "node:path";
 import CnxExtensionContext from "../ExtensionContext";
 
 // ============================================================================
@@ -309,8 +310,7 @@ export default class PreviewProvider implements vscode.Disposable {
     if (!this.panel || !this.currentDocument) {
       return;
     }
-    const fileName =
-      this.currentDocument.fileName.split("/").pop() || "Preview";
+    const fileName = path.basename(this.currentDocument.fileName) || "Preview";
     this.panel.title = `C Preview: ${fileName}`;
   }
 

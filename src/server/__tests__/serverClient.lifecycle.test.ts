@@ -153,12 +153,12 @@ describe("CnxServerClient lifecycle", () => {
   });
 
   it("gives up on a request the server never answers", async () => {
+    await client.start();
     vi.spyOn(vscode.workspace, "getConfiguration").mockReturnValue({
       ...vscode.workspace.getConfiguration(),
       get: <T>(key: string, fallback?: T) =>
         key === "serverTimeout" ? (50 as T) : fallback,
     });
-    await client.start();
 
     await expect(client.parseCHeader("silent")).rejects.toThrow(
       "Request parseCHeader timed out after 50ms",

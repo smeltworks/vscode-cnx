@@ -5,10 +5,16 @@ import * as vscode from "vscode";
 import CnxServerClient from "../CnxServerClient";
 import { SERVER_INSTALL_HINT } from "../resolveServerBinary";
 
+const resolver = vi.hoisted(() => ({
+  binary: "",
+}));
+
 vi.mock("../resolveServerBinary", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../resolveServerBinary")>()),
-  default: () => path.join(os.tmpdir(), "no-cnx-installed-here", "cnx"),
+  default: () => resolver.binary,
 }));
+
+resolver.binary = path.join(os.tmpdir(), "no-cnx-installed-here", "cnx");
 
 describe("CnxServerClient without a cnx command", () => {
   afterEach(() => {
@@ -24,6 +30,25 @@ describe("CnxServerClient without a cnx command", () => {
     const started = await client.start();
 
     expect(started).toBe(false);
+    expect(warning).toHaveBeenCalledWith(SERVER_INSTALL_HINT);
+  });
+
+  it("tells the user how to install when the bare cnx fallback is missing", async () => {
+    resolver.binary = "cnx";
+    const warning = vi.spyOn(vscode.window, "showWarningMessage");
+    const savedPath = process.env.PATH;
+    process.env.PATH = "";
+    try {
+      const client = new CnxServerClient({
+        appendLine: () => {},
+      } as unknown as vscode.OutputChannel);
+
+      expect(await client.start()).toBe(false);
+    } finally {
+      process.env.PATH = savedPath;
+      resolver.binary = path.join(os.tmpdir(), "no-cnx-installed-here", "cnx");
+    }
+
     expect(warning).toHaveBeenCalledWith(SERVER_INSTALL_HINT);
   });
 

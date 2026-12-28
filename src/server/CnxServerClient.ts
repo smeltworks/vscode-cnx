@@ -6,6 +6,7 @@
 import { spawn, ChildProcess } from "node:child_process";
 import { createInterface, Interface } from "node:readline";
 import * as fs from "node:fs";
+import * as path from "node:path";
 import * as vscode from "vscode";
 import { SERVER_RESTART_DELAY_MS } from "../constants/serverRestartDelayMs";
 import { SERVER_SHUTDOWN_TIMEOUT_MS } from "../constants/serverShutdownTimeoutMs";
@@ -123,6 +124,15 @@ class CnxServerClient {
       this.outputChannel.appendLine(`Starting cnx server: ${serverPath}`);
 
       const launch = buildServerSpawn(serverPath);
+      if (launch.missing) {
+        this.outputChannel.appendLine(
+          `Failed to start server: ${serverPath} not found`,
+        );
+        this.outputChannel.appendLine(SERVER_INSTALL_HINT);
+        vscode.window.showWarningMessage(SERVER_INSTALL_HINT);
+        this.isStarting = false;
+        return false;
+      }
 
       this.process = spawn(launch.command, launch.args, {
         stdio: ["pipe", "pipe", "pipe"],
@@ -236,11 +246,15 @@ class CnxServerClient {
     server.removeAllListeners("exit");
     if (process.platform === "win32" && server.pid) {
       // A .cmd shim runs the real server as a child of cmd.exe; kill the tree
-      const killer = spawn(
-        "taskkill",
-        ["/pid", String(server.pid), "/t", "/f"],
-        { stdio: "ignore", windowsHide: true },
+      const taskkill = path.join(
+        process.env.SystemRoot || "C:\\Windows",
+        "System32",
+        "taskkill.exe",
       );
+      const killer = spawn(taskkill, ["/pid", String(server.pid), "/t", "/f"], {
+        stdio: "ignore",
+        windowsHide: true,
+      });
       killer.on("error", () => server.kill());
     } else {
       server.kill();
