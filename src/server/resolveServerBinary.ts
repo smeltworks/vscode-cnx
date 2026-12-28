@@ -24,7 +24,9 @@ interface IServerBinarySearch {
  */
 function resolveServerBinary(search: IServerBinarySearch): string {
   if (search.customPath && search.fileExists(search.customPath)) {
-    return path.resolve(search.customPath);
+    return path.isAbsolute(search.customPath)
+      ? search.customPath
+      : path.resolve(search.customPath);
   }
 
   const binaryName = search.platform === "win32" ? "cnx.cmd" : "cnx";

@@ -69,7 +69,7 @@ function findUnixCommand(
 ): string | undefined {
   for (const directory of envPath.split(":")) {
     if (!directory) continue;
-    const candidate = path.join(directory, command);
+    const candidate = path.posix.join(directory, command);
     if (fileExists(candidate)) return candidate;
   }
   return undefined;
