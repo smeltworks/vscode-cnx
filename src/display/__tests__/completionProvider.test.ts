@@ -1323,6 +1323,22 @@ TargetDescription CORTEX_M0_PLUS <- {
     );
   });
 
+  it("inserts a space when accepting a key after bare #pragma", async () => {
+    const line = "#pragma";
+    const items = await itemsFor(line);
+    const chosen = items.find((item) => item.label === "target");
+    expect(chosen).toBeDefined();
+    const range = chosen!.range as vscode.Range;
+    expect(range.start.character).toBe(line.length);
+    expect(range.end.character).toBe(line.length);
+    const inserted = String(chosen!.insertText ?? chosen!.label);
+    const edited =
+      line.slice(0, range.start.character) +
+      inserted +
+      line.slice(range.end.character);
+    expect(edited).toBe("#pragma target");
+  });
+
   it("replaces the whole hyphenated target value when accepting", async () => {
     const line = "#pragma target cortex-m";
     const items = await itemsFor(line);

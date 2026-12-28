@@ -797,6 +797,7 @@ export default class CnxCompletionProvider
     const match = /^\s*#\s*pragma(?:[ \t]+(.*))?$/.exec(linePrefix);
     if (!match) return null;
 
+    const hasSeparator = match[1] !== undefined;
     const rest = match[1] ?? "";
     const restStart = linePrefix.length - rest.length;
     const tokenRange = (start: number): vscode.Range => {
@@ -818,6 +819,7 @@ export default class CnxCompletionProvider
         );
         item.detail = "pragma key";
         item.range = range;
+        item.insertText = hasSeparator ? key : ` ${key}`;
         return item;
       });
     }
