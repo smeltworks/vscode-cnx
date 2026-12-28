@@ -41,7 +41,13 @@ function isCnxAvailable(): boolean {
 /**
  * Conditional describe block that skips when cnx is not installed
  */
-export const describeIntegration = isCnxAvailable() ? describe : describe.skip;
+export function describeIntegration(name: string, fn: () => void): void {
+  if (isCnxAvailable()) {
+    describe(name, fn);
+  } else {
+    describe.skip(name, fn);
+  }
+}
 
 /**
  * Vitest env var names that must be cleared for child processes.
@@ -58,7 +64,10 @@ const VITEST_ENV_VARS = [
  * cnx child process actually runs (it checks process.env.VITEST).
  */
 export async function startServerClient(): Promise<CnxServerClient> {
-  const outputChannel = vscode.createMockOutputChannel("cnx Test");
+  const editor = vscode as unknown as typeof import("../__mocks__/vscode");
+  const outputChannel = editor.createMockOutputChannel(
+    "cnx Test",
+  ) as unknown as vscode.OutputChannel;
   const client = new CnxServerClient(outputChannel);
 
   // Save and clear VITEST env vars so cnx doesn't skip execution

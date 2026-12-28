@@ -14,7 +14,7 @@ function createMockExtensionContext(
   parseSymbolsFn: (...args: unknown[]) => unknown,
 ): CnxExtensionContext {
   return {
-    outputChannel: vscode.createMockOutputChannel("Test"),
+    outputChannel: editor.createMockOutputChannel("Test"),
     lastGoodOutputPath: new Map(),
     serverClient: {
       parseSymbols: vi.fn(parseSymbolsFn),
@@ -76,15 +76,15 @@ describe("CnxDefinitionProvider", () => {
       const resolver = createResolver();
       const provider = new CnxDefinitionProvider(resolver, mockCtx);
 
-      const document = vscode.createMockTextDocument({
+      const document = editor.createMockTextDocument({
         content: source,
         uri: vscode.Uri.file("/test/main.cnx"),
         fileName: "/test/main.cnx",
-      });
+      }) as never;
 
       // Cursor on "setup" in "  setup();" (line 1, character 2)
       const position = new vscode.Position(1, 2);
-      const token = vscode.createMockCancellationToken();
+      const token = editor.createMockCancellationToken() as never;
 
       const result = await provider.provideDefinition(
         document,
@@ -150,15 +150,15 @@ describe("CnxDefinitionProvider", () => {
       const resolver = createResolver(workspaceSymbols);
       const provider = new CnxDefinitionProvider(resolver, mockCtx);
 
-      const document = vscode.createMockTextDocument({
+      const document = editor.createMockTextDocument({
         content: source,
         uri: vscode.Uri.file("/project/main.cnx"),
         fileName: "/project/main.cnx",
-      });
+      }) as never;
 
       // Cursor on "setup" in "  Ossm.setup();" — line 1, character 7
       const position = new vscode.Position(1, 7);
-      const token = vscode.createMockCancellationToken();
+      const token = editor.createMockCancellationToken() as never;
 
       const result = await provider.provideDefinition(
         document,
@@ -194,15 +194,15 @@ describe("CnxDefinitionProvider", () => {
       const resolver = createResolver();
       const provider = new CnxDefinitionProvider(resolver, mockCtx);
 
-      const document = vscode.createMockTextDocument({
+      const document = editor.createMockTextDocument({
         content: source,
         uri: vscode.Uri.file("/test/main.cnx"),
         fileName: "/test/main.cnx",
-      });
+      }) as never;
 
       // Cursor on "unknown" — line 1, character 2
       const position = new vscode.Position(1, 2);
-      const token = vscode.createMockCancellationToken();
+      const token = editor.createMockCancellationToken() as never;
 
       const result = await provider.provideDefinition(
         document,
@@ -216,13 +216,13 @@ describe("CnxDefinitionProvider", () => {
       const resolver = createResolver();
       const provider = new CnxDefinitionProvider(resolver);
 
-      const document = vscode.createMockTextDocument({
+      const document = editor.createMockTextDocument({
         content: "void main() {}",
         uri: vscode.Uri.file("/test/main.cnx"),
-      });
+      }) as never;
 
       const position = new vscode.Position(0, 5);
-      const token = vscode.createMockCancellationToken(true); // cancelled
+      const token = editor.createMockCancellationToken(true) as never; // cancelled
 
       const result = await provider.provideDefinition(
         document,
@@ -242,14 +242,14 @@ describe("CnxDefinitionProvider", () => {
 
       const provider = new CnxDefinitionProvider(resolver, mockCtx);
 
-      const document = vscode.createMockTextDocument({
+      const document = editor.createMockTextDocument({
         content: "  \n  ",
         uri: vscode.Uri.file("/test/empty.cnx"),
-      });
+      }) as never;
 
       // Cursor on whitespace — line 0, character 0
       const position = new vscode.Position(0, 0);
-      const token = vscode.createMockCancellationToken();
+      const token = editor.createMockCancellationToken() as never;
 
       const result = await provider.provideDefinition(
         document,
@@ -280,15 +280,15 @@ describe("CnxDefinitionProvider", () => {
       const resolver = createResolver(workspaceSymbols);
       const provider = new CnxDefinitionProvider(resolver, mockCtx);
 
-      const document = vscode.createMockTextDocument({
+      const document = editor.createMockTextDocument({
         content: source,
         uri: vscode.Uri.file("/project/main.cnx"),
         fileName: "/project/main.cnx",
-      });
+      }) as never;
 
       // Cursor on "setup" — line 1, character 2
       const position = new vscode.Position(1, 2);
-      const token = vscode.createMockCancellationToken();
+      const token = editor.createMockCancellationToken() as never;
 
       const result = await provider.provideDefinition(
         document,
@@ -334,12 +334,12 @@ describe("CnxDefinitionProvider", () => {
         content: source,
         uri: vscode.Uri.file("/project/main.cnx"),
         fileName: "/project/main.cnx",
-      });
+      }) as never;
 
       const result = await provider.provideDefinition(
         document,
         new vscode.Position(1, 2),
-        editor.createMockCancellationToken(),
+        editor.createMockCancellationToken() as never,
       );
 
       expect(result).toBeNull();

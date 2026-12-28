@@ -13,7 +13,7 @@ npm run compile       # Bundle TypeScript with esbuild
 npm run watch         # Watch mode for development
 npm run lint          # Run oxlint
 npm run lint:fix      # Auto-fix linting issues
-npm run typecheck     # TypeScript type checking (not in CI, see Known Issues)
+npm run typecheck     # TypeScript type checking (runs in CI Static Analysis)
 npm run prettier:check # Check formatting
 npm run prettier:fix  # Auto-format code
 npm run cspell:check  # Spelling; new words go in .cspell.json
@@ -35,15 +35,6 @@ The unit-test job installs the transpiler with `npm i -g @smeltworks/cnx`, so in
 ## Packaging
 
 VS Code marketplace requires PNG icons - `images/icon.png` (not SVG). Both icons come from `smeltworks/smeltworks.github.io` `brand/`.
-
-## Known Issues
-
-`npm run typecheck` reports errors that esbuild does not block on (issue #21). Five are in the providers:
-
-- `src/display/CompletionProvider.ts` (two TS2345) and `src/display/DefinitionProvider.ts` (TS2322, TS2345) - the two `ISymbolInfo` types (`server/CnxServerClient.ts` and `state/types.ts`) do not agree on `kind`
-- `src/display/HoverProvider.ts` (TS2345) - `IMinimalSymbol[]` passed as `ISymbolInfo[]`
-
-The rest are in tests: `createMockTextDocument`, `createMockOutputChannel` and the other `createMock*` helpers exist only on the vscode mock, not on the real `vscode` types.
 
 ## Architecture
 
@@ -133,7 +124,7 @@ The language changes faster than this extension. When cnx adds, removes or rejec
 
 Tests sit beside the code in `__tests__/` folders; shared helpers and fixtures are in `src/__tests__/`. Files named `*.integration.test.ts` use the real server.
 
-`src/__tests__/extension.test.ts` runs `activate()` against the vscode mock with a stand-in transpiler. A new test takes the mock's own helpers through `const editor = vscode as unknown as typeof import("../__mocks__/vscode")`, which adds no typecheck errors (issue #21).
+`src/__tests__/extension.test.ts` runs `activate()` against the vscode mock with a stand-in transpiler. A new test takes the mock's own helpers through `const editor = vscode as unknown as typeof import("../__mocks__/vscode")`, which typechecks cleanly.
 
 ```bash
 npm test                # All Vitest tests
@@ -172,6 +163,7 @@ src/
 ├── server/               # JSON-RPC client and transpiler lookup
 ├── state/                # Indexing, caching, include and symbol resolution
 ├── display/              # IDE feature providers, diagnostics, preview
+├── types/                # Shared TypeScript interfaces (ISymbolInfo)
 ├── __tests__/            # Shared test helpers, fixtures, grammar/manifest/snippet tests
 └── test/                 # Tests that run inside a real VS Code
 syntaxes/                 # TextMate grammar

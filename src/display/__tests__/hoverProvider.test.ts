@@ -13,7 +13,7 @@ function createMockExtensionContext(
   parseSymbolsFn: (...args: unknown[]) => unknown,
 ): CnxExtensionContext {
   return {
-    outputChannel: vscode.createMockOutputChannel("Test"),
+    outputChannel: editor.createMockOutputChannel("Test"),
     lastGoodOutputPath: new Map(),
     serverClient: {
       parseSymbols: vi.fn(parseSymbolsFn),
@@ -81,19 +81,19 @@ describe("CnxHoverProvider", () => {
       );
 
       // Cursor on "pin" in "    this.pin;" (line 3, character 9 = 'p' of pin)
-      const document = vscode.createMockTextDocument({
+      const document = editor.createMockTextDocument({
         content: source,
         uri: vscode.Uri.file("/test/led.cnx"),
         fileName: "/test/led.cnx",
-      });
+      }) as never;
       const position = new vscode.Position(3, 9);
-      const token = vscode.createMockCancellationToken();
+      const token = editor.createMockCancellationToken() as never;
 
       const hover = await provider.provideHover(document, position, token);
 
       expect(hover).not.toBeNull();
       // The hover should be for LED.pin (field), not just "pin"
-      const md = hover!.contents as vscode.MarkdownString;
+      const md = hover!.contents as unknown as vscode.MarkdownString;
       expect(md.value).toContain("field");
       expect(md.value).toContain("pin");
       expect(md.value).toContain("u8");
@@ -222,14 +222,14 @@ describe("CnxHoverProvider", () => {
         mockCtx,
       );
 
-      const document = vscode.createMockTextDocument({
+      const document = editor.createMockTextDocument({
         content: source,
         uri: vscode.Uri.file("/test/global.cnx"),
         fileName: "/test/global.cnx",
-      });
+      }) as never;
       // Cursor on "something" in "this.something;" (line 0, character 5)
       const position = new vscode.Position(0, 5);
-      const token = vscode.createMockCancellationToken();
+      const token = editor.createMockCancellationToken() as never;
 
       const hover = await provider.provideHover(document, position, token);
 
@@ -264,19 +264,19 @@ describe("CnxHoverProvider", () => {
         mockCtx,
       );
 
-      const document = vscode.createMockTextDocument({
+      const document = editor.createMockTextDocument({
         content: source,
         uri: vscode.Uri.file("/test/global.cnx"),
         fileName: "/test/global.cnx",
-      });
+      }) as never;
       // Cursor on "counter" in "global.counter;" (line 0, character 7)
       const position = new vscode.Position(0, 7);
-      const token = vscode.createMockCancellationToken();
+      const token = editor.createMockCancellationToken() as never;
 
       const hover = await provider.provideHover(document, position, token);
 
       expect(hover).not.toBeNull();
-      const md = hover!.contents as vscode.MarkdownString;
+      const md = hover!.contents as unknown as vscode.MarkdownString;
       expect(md.value).toContain("counter");
       expect(md.value).toContain("u32");
     });
@@ -439,19 +439,19 @@ describe("CnxHoverProvider", () => {
         mockCtx,
       );
 
-      const document = vscode.createMockTextDocument({
+      const document = editor.createMockTextDocument({
         content: source,
         uri: vscode.Uri.file("/test/test.cnx"),
         fileName: "/test/test.cnx",
-      });
+      }) as never;
       // Cursor on "scope" (line 0, character 0)
       const position = new vscode.Position(0, 0);
-      const token = vscode.createMockCancellationToken();
+      const token = editor.createMockCancellationToken() as never;
 
       const hover = await provider.provideHover(document, position, token);
 
       expect(hover).not.toBeNull();
-      const md = hover!.contents as vscode.MarkdownString;
+      const md = hover!.contents as unknown as vscode.MarkdownString;
       expect(md.value).toContain("keyword");
       expect(md.value).toContain("scope");
     });
@@ -473,19 +473,19 @@ describe("CnxHoverProvider", () => {
         mockCtx,
       );
 
-      const document = vscode.createMockTextDocument({
+      const document = editor.createMockTextDocument({
         content: source,
         uri: vscode.Uri.file("/test/test.cnx"),
         fileName: "/test/test.cnx",
-      });
+      }) as never;
       // Cursor on "u32" (line 0, character 0)
       const position = new vscode.Position(0, 0);
-      const token = vscode.createMockCancellationToken();
+      const token = editor.createMockCancellationToken() as never;
 
       const hover = await provider.provideHover(document, position, token);
 
       expect(hover).not.toBeNull();
-      const md = hover!.contents as vscode.MarkdownString;
+      const md = hover!.contents as unknown as vscode.MarkdownString;
       expect(md.value).toContain("type");
       expect(md.value).toContain("u32");
       expect(md.value).toContain("32");
@@ -508,18 +508,18 @@ describe("CnxHoverProvider", () => {
         mockCtx,
       );
 
-      const document = vscode.createMockTextDocument({
+      const document = editor.createMockTextDocument({
         content: source,
         uri: vscode.Uri.file("/test/test.cnx"),
         fileName: "/test/test.cnx",
-      });
+      }) as never;
       const position = new vscode.Position(0, 0);
-      const token = vscode.createMockCancellationToken();
+      const token = editor.createMockCancellationToken() as never;
 
       const hover = await provider.provideHover(document, position, token);
 
       expect(hover).not.toBeNull();
-      const md = hover!.contents as vscode.MarkdownString;
+      const md = hover!.contents as unknown as vscode.MarkdownString;
       expect(md.value).toContain("fgets");
     });
   });
@@ -540,18 +540,18 @@ describe("CnxHoverProvider", () => {
         mockCtx,
       );
 
-      const document = vscode.createMockTextDocument({
+      const document = editor.createMockTextDocument({
         content: source,
         uri: vscode.Uri.file("/test/test.cnx"),
         fileName: "/test/test.cnx",
-      });
+      }) as never;
       const position = new vscode.Position(0, 0);
-      const token = vscode.createMockCancellationToken();
+      const token = editor.createMockCancellationToken() as never;
 
       const hover = await provider.provideHover(document, position, token);
 
       expect(hover).not.toBeNull();
-      const md = hover!.contents as vscode.MarkdownString;
+      const md = hover!.contents as unknown as vscode.MarkdownString;
       expect(md.value).toContain("malloc");
       expect(md.value).toContain("forbidden");
     });
@@ -561,11 +561,11 @@ describe("CnxHoverProvider", () => {
     it("returns null when token is cancelled", async () => {
       const provider = new CnxHoverProvider(new SymbolResolver(null));
 
-      const document = vscode.createMockTextDocument({
+      const document = editor.createMockTextDocument({
         content: "u32 x;",
-      });
+      }) as never;
       const position = new vscode.Position(0, 0);
-      const token = vscode.createMockCancellationToken(true);
+      const token = editor.createMockCancellationToken(true) as never;
 
       const hover = await provider.provideHover(document, position, token);
       expect(hover).toBeNull();
