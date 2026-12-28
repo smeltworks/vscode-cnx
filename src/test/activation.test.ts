@@ -1,10 +1,15 @@
 import * as assert from "assert";
 import * as vscode from "vscode";
-import { activateExtension, openFixtureFile, sleep } from "./helpers";
+import {
+  EXTENSION_ID,
+  activateExtension,
+  openFixtureFile,
+  sleep,
+} from "./helpers";
 
 suite("Extension Activation", () => {
   test("extension is present", () => {
-    const ext = vscode.extensions.getExtension("jlaustill.vscode-cnx");
+    const ext = vscode.extensions.getExtension(EXTENSION_ID);
     assert.ok(ext, "Extension should be found by ID");
   });
 
