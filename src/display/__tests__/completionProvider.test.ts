@@ -15,7 +15,7 @@ const editor = vscode as unknown as typeof import("../../__mocks__/vscode");
 describe("CnxCompletionProvider", () => {
   it("should not write debug files to /tmp", () => {
     const source = fs.readFileSync(
-      new URL("../CompletionProvider.ts", import.meta.url),
+      path.resolve(__dirname, "../CompletionProvider.ts"),
       "utf-8",
     );
     expect(source).not.toContain("/tmp/cnx-completions.txt");
@@ -690,7 +690,7 @@ describe("register member completions", () => {
     symbols: object[] = [],
     workspaceIndex?: WorkspaceIndex,
   ): Promise<vscode.CompletionItem[]> => {
-    const document = vscode.createMockTextDocument({ content });
+    const document = editor.createMockTextDocument({ content }) as never;
     const lines = content.split("\n");
     const provider = new CnxCompletionProvider(
       new SymbolResolver(workspaceIndex ?? null),
@@ -703,8 +703,8 @@ describe("register member completions", () => {
     return provider.provideCompletionItems(
       document,
       new vscode.Position(lines.length - 1, lines.at(-1)!.length),
-      vscode.createMockCancellationToken(),
-      vscode.createMockCompletionContext(),
+      editor.createMockCancellationToken() as never,
+      editor.createMockCompletionContext() as never,
     );
   };
 

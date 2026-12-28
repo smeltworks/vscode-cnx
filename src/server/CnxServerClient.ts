@@ -12,6 +12,9 @@ import { SERVER_SHUTDOWN_TIMEOUT_MS } from "../constants/serverShutdownTimeoutMs
 import resolveServerBinary, {
   SERVER_INSTALL_HINT,
 } from "./resolveServerBinary";
+import type { ISymbolInfo } from "../types/symbolInfo";
+
+export type { ISymbolInfo } from "../types/symbolInfo";
 
 /**
  * One error from the server. `message` opens with the error's code when it
@@ -36,23 +39,6 @@ interface ITranspileResult {
   code: string;
   errors: ITranspileError[];
   cppDetected?: boolean;
-}
-
-/**
- * Symbol info from server
- */
-export interface ISymbolInfo {
-  name: string;
-  fullName: string;
-  id?: string;
-  parentId?: string;
-  kind: string;
-  type?: string;
-  parent?: string;
-  signature?: string;
-  accessModifier?: string;
-  line?: number;
-  size?: number;
 }
 
 /**
