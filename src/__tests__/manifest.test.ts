@@ -10,6 +10,7 @@ const manifestText = fs.readFileSync(path.join(ROOT, "package.json"), "utf-8");
 const manifest = JSON.parse(manifestText) as {
   name: string;
   displayName: string;
+  publisher: string;
   contributes: {
     languages: Array<{ id: string; extensions: string[] }>;
     grammars: Array<{ language: string; scopeName: string; path: string }>;
@@ -21,9 +22,10 @@ const manifest = JSON.parse(manifestText) as {
 const { contributes } = manifest;
 
 describe("extension manifest", () => {
-  it("is the cnx extension", () => {
+  it("is the cnx extension under the smeltworks publisher", () => {
     expect(manifest.name).toBe("vscode-cnx");
     expect(manifest.displayName).toBe("cnx");
+    expect(manifest.publisher).toBe("smeltworks");
   });
 
   it("names the old language nowhere", () => {
