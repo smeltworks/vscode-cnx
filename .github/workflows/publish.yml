@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 jobs:
   publish:
@@ -18,7 +19,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "24"
           cache: "npm"
 
       - name: Install dependencies
@@ -28,9 +29,7 @@ jobs:
         run: npm run package
 
       - name: Publish to VS Code Marketplace
-        run: npx vsce publish --packagePath vscode-cnx-*.vsix -p "$VSCE_PAT"
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: npx @vscode/vsce publish --packagePath vscode-cnx-*.vsix --oidc
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v1
