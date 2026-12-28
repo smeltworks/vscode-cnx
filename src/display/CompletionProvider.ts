@@ -2,6 +2,7 @@ import * as vscode from "vscode";
 import * as path from "node:path";
 import * as fs from "node:fs";
 import { ISymbolInfo } from "../server/CnxServerClient";
+import { loadTargetCatalog } from "../server/targetCatalog";
 import WorkspaceIndex from "../state/WorkspaceIndex";
 import SymbolResolver from "../state/SymbolResolver";
 import CnxExtensionContext from "../ExtensionContext";
@@ -389,6 +390,9 @@ export default class CnxCompletionProvider
       `cnx: provideCompletionItems called, linePrefix="${linePrefix}"`,
     );
 
+    const pragmaCompletions = this.getPragmaCompletions(linePrefix);
+    if (pragmaCompletions) return pragmaCompletions;
+
     // Parse document to get symbols via server
     const source = document.getText();
     const parseResult = await this.extensionContext?.serverClient?.parseSymbols(
@@ -773,6 +777,47 @@ export default class CnxCompletionProvider
         vscode.CompletionItemKind.TypeParameter,
       );
       item.detail = "cnx type";
+      return item;
+    });
+  }
+
+  /**
+   * Complete `#pragma` keys and the target names after `#pragma target`.
+   * Returns null when the line is not a pragma line.
+   */
+  private getPragmaCompletions(
+    linePrefix: string,
+  ): vscode.CompletionItem[] | null {
+    const match = /^\s*#\s*pragma(?:[ \t]+(.*))?$/.exec(linePrefix);
+    if (!match) return null;
+
+    const rest = match[1] ?? "";
+    const keyEnd = rest.search(/[ \t]/);
+    if (keyEnd === -1) {
+      const catalog = loadTargetCatalog();
+      return catalog.pragmaKeys.map((key) => {
+        const item = new vscode.CompletionItem(
+          key,
+          vscode.CompletionItemKind.Keyword,
+        );
+        item.detail = "pragma key";
+        return item;
+      });
+    }
+
+    const key = rest.slice(0, keyEnd);
+    const valuePrefix = rest.slice(keyEnd + 1);
+    if (key !== "target" || /[ \t]/.test(valuePrefix)) {
+      return [];
+    }
+
+    const catalog = loadTargetCatalog();
+    return catalog.targetNames.map((name) => {
+      const item = new vscode.CompletionItem(
+        name,
+        vscode.CompletionItemKind.Constant,
+      );
+      item.detail = "target";
       return item;
     });
   }
