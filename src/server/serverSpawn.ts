@@ -62,19 +62,6 @@ function findWindowsCommand(
   return undefined;
 }
 
-function findUnixCommand(
-  command: string,
-  envPath: string,
-  fileExists: (filePath: string) => boolean,
-): string | undefined {
-  for (const directory of envPath.split(":")) {
-    if (!directory) continue;
-    const candidate = path.posix.join(directory, command);
-    if (fileExists(candidate)) return candidate;
-  }
-  return undefined;
-}
-
 /**
  * Stop a server process. On Windows a `.cmd` shim runs the real server as a
  * child of cmd.exe, so kill the whole tree with taskkill.
@@ -126,11 +113,8 @@ export function buildServerSpawn(
     args = ["tsx", serverPath, "--serve"];
   }
 
-  if (!hasPathSeparator(command)) {
-    const resolved =
-      platform === "win32"
-        ? findWindowsCommand(command, envPath, pathExt, fileExists)
-        : findUnixCommand(command, envPath, fileExists);
+  if (platform === "win32" && !hasPathSeparator(command)) {
+    const resolved = findWindowsCommand(command, envPath, pathExt, fileExists);
     if (!resolved) {
       return {
         command,

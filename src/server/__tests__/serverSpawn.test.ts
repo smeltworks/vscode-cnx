@@ -107,33 +107,12 @@ describe("buildServerSpawn", () => {
     ]);
   });
 
-  it("resolves a bare Unix command through PATH", () => {
-    const found = "/usr/local/bin/cnx";
-    const launch = buildServerSpawn(
-      "cnx",
-      "linux",
-      undefined,
-      "/usr/bin:/usr/local/bin",
-      undefined,
-      (candidate) => candidate === found,
-    );
-    expect(launch).toEqual({
-      command: found,
+  it("leaves bare Unix commands for spawn to resolve on PATH", () => {
+    expect(buildServerSpawn("cnx", "linux", undefined, "")).toEqual({
+      command: "cnx",
       args: ["--serve"],
       windowsVerbatimArguments: false,
     });
-  });
-
-  it("reports a missing bare Unix command", () => {
-    const launch = buildServerSpawn(
-      "cnx",
-      "linux",
-      undefined,
-      "/usr/bin",
-      undefined,
-      () => false,
-    );
-    expect(launch.missing).toBe(true);
   });
 
   it("kills a Windows server tree through taskkill", () => {
