@@ -117,7 +117,9 @@ function catalogNearBinary(binaryPath: string): string | undefined {
 }
 
 /** Find the installed compiler's target catalog */
-function findTargetCatalogPath(search: ICatalogSearch): string | undefined {
+export function findTargetCatalogPath(
+  search: ICatalogSearch,
+): string | undefined {
   if (search.customPath) {
     const catalog = catalogNearBinary(search.customPath);
     if (catalog) return catalog;

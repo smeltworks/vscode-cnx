@@ -703,6 +703,21 @@ describe("shipped grammar tokenization", () => {
       );
     });
 
+    it("ends before a multiline block comment and resumes code after it", () => {
+      const rendered = tokenize(
+        "#pragma target cortex-m0+ /* board\n*/ u8 count <- 0;\n",
+      );
+      expect(
+        scopesOf(rendered, "#pragma target cortex-m0+ /* board", "cortex-m0+"),
+      ).toContain("constant.language.pragma-value.cnx");
+      expect(
+        scopesOf(rendered, "#pragma target cortex-m0+ /* board", "/* board"),
+      ).toContain("comment.block.cnx");
+      const declaration = scopesOf(rendered, "*/ u8 count <- 0;", "u8");
+      expect(declaration).toContain("storage.type.cnx");
+      expect(declaration).not.toContain("constant.language.pragma-value.cnx");
+    });
+
     it("keeps other preprocessor directives meta", () => {
       const rendered = tokenize('#include "hw.h"\n');
       expect(

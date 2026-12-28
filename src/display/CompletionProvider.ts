@@ -390,7 +390,11 @@ export default class CnxCompletionProvider
       `cnx: provideCompletionItems called, linePrefix="${linePrefix}"`,
     );
 
-    const pragmaCompletions = this.getPragmaCompletions(linePrefix);
+    const pragmaCompletions = this.getPragmaCompletions(
+      lineText,
+      position,
+      linePrefix,
+    );
     if (pragmaCompletions) return pragmaCompletions;
 
     // Parse document to get symbols via server
@@ -786,14 +790,26 @@ export default class CnxCompletionProvider
    * Returns null when the line is not a pragma line.
    */
   private getPragmaCompletions(
+    lineText: string,
+    position: vscode.Position,
     linePrefix: string,
   ): vscode.CompletionItem[] | null {
     const match = /^\s*#\s*pragma(?:[ \t]+(.*))?$/.exec(linePrefix);
     if (!match) return null;
 
     const rest = match[1] ?? "";
+    const restStart = linePrefix.length - rest.length;
+    const tokenRange = (start: number): vscode.Range => {
+      let end = start;
+      while (end < lineText.length && /[\w.+-]/.test(lineText[end])) end++;
+      return new vscode.Range(
+        new vscode.Position(position.line, start),
+        new vscode.Position(position.line, end),
+      );
+    };
     const keyEnd = rest.search(/[ \t]/);
     if (keyEnd === -1) {
+      const range = tokenRange(restStart);
       const catalog = loadTargetCatalog();
       return catalog.pragmaKeys.map((key) => {
         const item = new vscode.CompletionItem(
@@ -801,16 +817,21 @@ export default class CnxCompletionProvider
           vscode.CompletionItemKind.Keyword,
         );
         item.detail = "pragma key";
+        item.range = range;
         return item;
       });
     }
 
     const key = rest.slice(0, keyEnd);
-    const valuePrefix = rest.slice(keyEnd + 1);
+    const afterKey = rest.slice(keyEnd + 1);
+    const valuePrefix = afterKey.replace(/^[ \t]+/, "");
     if (key !== "target" || /[ \t]/.test(valuePrefix)) {
       return [];
     }
 
+    const valueStart =
+      restStart + keyEnd + 1 + (afterKey.length - valuePrefix.length);
+    const range = tokenRange(valueStart);
     const catalog = loadTargetCatalog();
     return catalog.targetNames.map((name) => {
       const item = new vscode.CompletionItem(
@@ -818,6 +839,7 @@ export default class CnxCompletionProvider
         vscode.CompletionItemKind.Constant,
       );
       item.detail = "target";
+      item.range = range;
       return item;
     });
   }

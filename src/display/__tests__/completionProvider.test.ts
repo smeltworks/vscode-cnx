@@ -1316,6 +1316,28 @@ TargetDescription CORTEX_M0_PLUS <- {
     expect(names(await itemsFor("#pragma target host "))).toEqual([]);
   });
 
+  it("skips extra spaces before a target name", async () => {
+    expect(names(await itemsFor("#pragma target   "))).toContain("cortex-m0+");
+    expect(names(await itemsFor("#pragma target   cor"))).toContain(
+      "cortex-m0+",
+    );
+  });
+
+  it("replaces the whole hyphenated target value when accepting", async () => {
+    const line = "#pragma target cortex-m";
+    const items = await itemsFor(line);
+    const chosen = items.find((item) => item.label === "cortex-m0+");
+    expect(chosen).toBeDefined();
+    const range = chosen!.range as vscode.Range;
+    expect(range.start.character).toBe("#pragma target ".length);
+    expect(range.end.character).toBe(line.length);
+    const edited =
+      line.slice(0, range.start.character) +
+      String(chosen!.label) +
+      line.slice(range.end.character);
+    expect(edited).toBe("#pragma target cortex-m0+");
+  });
+
   it("does not offer global completions for other pragma keys", async () => {
     expect(names(await itemsFor("#pragma word_size "))).toEqual([]);
   });

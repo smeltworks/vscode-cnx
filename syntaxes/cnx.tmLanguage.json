@@ -41,9 +41,12 @@
             "1": { "name": "keyword.control.directive.pragma.cnx" },
             "2": { "name": "keyword.other.pragma.cnx" }
           },
-          "end": "$",
+          "end": "(?=/\\*)|$",
           "patterns": [
-            { "include": "#comments" },
+            {
+              "name": "comment.line.double-slash.cnx",
+              "match": "//.*$"
+            },
             {
               "name": "constant.language.pragma-value.cnx",
               "match": "[a-zA-Z0-9_][a-zA-Z0-9_.+\\-]*"
