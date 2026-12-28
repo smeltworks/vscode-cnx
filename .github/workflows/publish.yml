@@ -5,6 +5,9 @@ on:
     tags:
       - "v*.*.*"
 
+permissions:
+  contents: write
+
 jobs:
   publish:
     runs-on: ubuntu-latest
@@ -21,11 +24,11 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Compile extension
-        run: npm run vscode:prepublish
+      - name: Package extension
+        run: npm run package
 
       - name: Publish to VS Code Marketplace
-        run: npx vsce publish -p $VSCE_PAT
+        run: npx vsce publish --packagePath vscode-cnx-*.vsix -p "$VSCE_PAT"
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
 

@@ -3,7 +3,7 @@
   "displayName": "cnx",
   "description": "Syntax highlighting, live C preview, and IntelliSense for cnx, a safer C for embedded systems",
   "version": "1.0.0",
-  "publisher": "jlaustill",
+  "publisher": "smeltworks",
   "license": "MIT",
   "icon": "images/icon.png",
   "galleryBanner": {
