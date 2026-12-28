@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { buildServerSpawn } from "../serverSpawn";
+import { EventEmitter } from "node:events";
+import * as path from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { buildServerSpawn, stopServerProcess } from "../serverSpawn";
 
 const WINDOWS_PATH = "C:\\Windows;C:\\Tools";
 const WINDOWS_PATH_EXT = ".exe;.cmd";
@@ -71,6 +73,121 @@ describe("buildServerSpawn", () => {
       () => false,
     );
     expect(launch.missing).toBe(true);
+  });
+
+  it("escapes percent signs in Windows shim paths", () => {
+    const launch = buildServerSpawn(
+      "C:\\%CNX_LITERAL_DIR%\\cnx.cmd",
+      "win32",
+      "cmd.exe",
+    );
+    expect(launch.args).toEqual([
+      "/d",
+      "/s",
+      "/c",
+      '""C:\\%%cd:~,%CNX_LITERAL_DIR%%cd:~,%\\cnx.cmd" "--serve""',
+    ]);
+  });
+
+  it("reads quoted PATH entries and commands with an extension", () => {
+    const found = "C:\\Tools\\cnx.cmd";
+    const launch = buildServerSpawn(
+      "cnx.cmd",
+      "win32",
+      "cmd.exe",
+      'C:\\Windows;"C:\\Tools"',
+      WINDOWS_PATH_EXT,
+      (candidate) => candidate === found,
+    );
+    expect(launch.args).toEqual([
+      "/d",
+      "/s",
+      "/c",
+      '""C:\\Tools\\cnx.cmd" "--serve""',
+    ]);
+  });
+
+  it("resolves a bare Unix command through PATH", () => {
+    const found = "/usr/local/bin/cnx";
+    const launch = buildServerSpawn(
+      "cnx",
+      "linux",
+      undefined,
+      "/usr/bin:/usr/local/bin",
+      undefined,
+      (candidate) => candidate === found,
+    );
+    expect(launch).toEqual({
+      command: found,
+      args: ["--serve"],
+      windowsVerbatimArguments: false,
+    });
+  });
+
+  it("reports a missing bare Unix command", () => {
+    const launch = buildServerSpawn(
+      "cnx",
+      "linux",
+      undefined,
+      "/usr/bin",
+      undefined,
+      () => false,
+    );
+    expect(launch.missing).toBe(true);
+  });
+
+  it("kills a Windows server tree through taskkill", () => {
+    const server = {
+      pid: 4321,
+      kill: vi.fn(),
+      removeAllListeners: vi.fn(),
+    };
+    const killer = new EventEmitter();
+    const spawnProcess = vi.fn(() => killer);
+    stopServerProcess(
+      server,
+      "win32",
+      spawnProcess as unknown as typeof import("node:child_process").spawn,
+      "D:\\Windows",
+    );
+    expect(server.removeAllListeners).toHaveBeenCalledWith("exit");
+    expect(spawnProcess).toHaveBeenCalledWith(
+      path.join("D:\\Windows", "System32", "taskkill.exe"),
+      ["/pid", "4321", "/t", "/f"],
+      { stdio: "ignore", windowsHide: true },
+    );
+    killer.emit("error", new Error("taskkill missing"));
+    expect(server.kill).toHaveBeenCalled();
+  });
+
+  it("uses the default Windows root for taskkill", () => {
+    const server = {
+      pid: 99,
+      kill: vi.fn(),
+      removeAllListeners: vi.fn(),
+    };
+    const killer = new EventEmitter();
+    const spawnProcess = vi.fn(() => killer);
+    stopServerProcess(
+      server,
+      "win32",
+      spawnProcess as unknown as typeof import("node:child_process").spawn,
+      "",
+    );
+    expect(spawnProcess).toHaveBeenCalledWith(
+      path.join("C:\\Windows", "System32", "taskkill.exe"),
+      ["/pid", "99", "/t", "/f"],
+      { stdio: "ignore", windowsHide: true },
+    );
+  });
+
+  it("kills the server directly without a Windows pid", () => {
+    const server = {
+      kill: vi.fn(),
+      removeAllListeners: vi.fn(),
+    };
+    stopServerProcess(server, "linux");
+    expect(server.kill).toHaveBeenCalled();
   });
 
   it("starts .exe directly", () => {

@@ -32,6 +32,14 @@ describe("resolveServerBinary", () => {
     expect(found).toBe(customPath);
   });
 
+  it("resolves a configured relative path to an absolute path", () => {
+    const relative = path.join("tools", "cnx.cmd");
+    const found = resolveServerBinary(
+      search({ customPath: relative, fileExists: (file) => file === relative }),
+    );
+    expect(found).toBe(path.resolve(relative));
+  });
+
   it("ignores a configured path that does not exist", () => {
     const found = resolveServerBinary(
       search({ customPath: path.join(path.sep, "missing", "cnx") }),
