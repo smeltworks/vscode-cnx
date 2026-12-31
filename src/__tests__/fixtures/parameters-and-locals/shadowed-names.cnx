@@ -1,0 +1,44 @@
+#pragma target host
+
+struct Limits {
+  u32 maximum;
+}
+
+struct Config {
+  u32 speed;
+  Limits limits;
+}
+
+mut Config settings <- {speed: 1, limits: {maximum: 2}};
+
+scope Motor {
+  mut Config settings <- {speed: 3, limits: {maximum: 4}};
+
+  public void update(u32 settings, u32 maximum) {
+    this.settings <- {
+      speed: settings,
+      limits: {maximum: maximum}
+    };
+  }
+}
+
+u32 spread(u32 speed) {
+  Config chosen <- {
+    speed: speed,
+    limits: {maximum: 5}
+  };
+  return chosen.speed;
+}
+
+u32 typed(u32 Config) {
+  Config picked <- {speed: 6, limits: {maximum: 7}};
+  return picked.speed + Config;
+}
+
+void replace(u32 settings) {
+  global.settings <- {speed: settings, limits: {maximum: 8}};
+}
+
+void spaced(u32 settings) {
+  global .settings <- {speed: settings, limits: {maximum: 9}};
+}

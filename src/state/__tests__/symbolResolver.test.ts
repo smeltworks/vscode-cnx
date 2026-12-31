@@ -1058,7 +1058,7 @@ describe("SymbolResolver", () => {
     });
 
     it("does not take a chain's first name from a scope the cursor is not in", () => {
-      // `point` is a local of main(), which the server does not report.
+      // `point` is a local of main(), which a cnx before 0.5.1 does not report.
       // Display.point is another scope's member and must not stand in for it.
       const source = [
         "scope Display {",
@@ -1458,5 +1458,171 @@ describe("SymbolResolver", () => {
       expect(result).toHaveLength(1);
       expect(result[0].name).toBe("toggle");
     });
+  });
+});
+
+// ============================================================================
+// A function's parameters and locals (cnx 0.5.1)
+// ============================================================================
+
+describe("SymbolResolver with a function's parameters and locals", () => {
+  //  1  struct Config { u32 offset; }
+  //  2  u32 offset <- 4;
+  //  3  u32 shifted(u32 value) {
+  //  4    u32 offset <- offset + value;
+  //  5    u32 copy <- global.offset;
+  //  6    Config chosen <- {offset: offset};
+  //  7    return offset;
+  //  8  }
+  //  9  u32 typed(u32 Config) {
+  // 10    Config picked <- {
+  // 11      offset: Config
+  // 12    };
+  // 13    return picked.offset;
+  // 14  }
+  const source = [
+    "struct Config { u32 offset; }",
+    "u32 offset <- 4;",
+    "u32 shifted(u32 value) {",
+    "  u32 offset <- offset + value;",
+    "  u32 copy <- global.offset;",
+    "  Config chosen <- {offset: offset};",
+    "  return offset;",
+    "}",
+    "u32 typed(u32 Config) {",
+    "  Config picked <- {",
+    "    offset: Config",
+    "  };",
+    "  return picked.offset;",
+    "}",
+  ];
+  const body = { line: 3, column: 23, endLine: 8, endColumn: 1 };
+  const typedBody = { line: 9, column: 22, endLine: 14, endColumn: 1 };
+  const symbols: ISymbolInfo[] = [
+    makeSymbol({ name: "Config", kind: "struct", line: 1 }),
+    makeSymbol({ name: "offset", parent: "Config", kind: "field", line: 1 }),
+    makeSymbol({ name: "offset", line: 2 }),
+    makeSymbol({ name: "shifted", kind: "function", line: 3 }),
+    makeSymbol({
+      name: "value",
+      id: "shifted.value@3:16",
+      parentId: "shifted",
+      kind: "parameter",
+      line: 3,
+      column: 16,
+      visibleIn: { line: 3, column: 0, endLine: 8, endColumn: 1 },
+      declarationExtent: { line: 3, column: 12, endLine: 3, endColumn: 21 },
+    }),
+    makeSymbol({
+      name: "offset",
+      id: "shifted.offset@4:6",
+      parentId: "shifted",
+      kind: "local",
+      line: 4,
+      column: 6,
+      visibleIn: body,
+      declarationExtent: { line: 4, column: 2, endLine: 4, endColumn: 31 },
+    }),
+    makeSymbol({
+      name: "chosen",
+      id: "shifted.chosen@6:9",
+      parentId: "shifted",
+      kind: "local",
+      type: "Config",
+      line: 6,
+      column: 9,
+      visibleIn: body,
+      declarationExtent: { line: 6, column: 2, endLine: 6, endColumn: 36 },
+    }),
+    makeSymbol({ name: "typed", kind: "function", line: 9 }),
+    makeSymbol({
+      name: "Config",
+      id: "typed.Config@9:14",
+      parentId: "typed",
+      kind: "parameter",
+      line: 9,
+      column: 14,
+      visibleIn: { line: 9, column: 0, endLine: 14, endColumn: 1 },
+      declarationExtent: { line: 9, column: 10, endLine: 9, endColumn: 20 },
+    }),
+    makeSymbol({
+      name: "picked",
+      id: "typed.picked@10:9",
+      parentId: "typed",
+      kind: "local",
+      type: "Config",
+      line: 10,
+      column: 9,
+      visibleIn: typedBody,
+      declarationExtent: { line: 10, column: 2, endLine: 12, endColumn: 4 },
+    }),
+  ];
+
+  /** The id resolved for `word` at a column of a line, counted from 1 */
+  const idAt = (line: number, word: string, column: number) =>
+    new SymbolResolver(null).resolveAtPosition(
+      source[line - 1],
+      word,
+      { startCharacter: column },
+      source.join("\n"),
+      line - 1,
+      symbols,
+      Uri.file("/test/file.cnx"),
+    )?.id;
+
+  it("resolves a use to the local, before the global of its name", () => {
+    expect(idAt(7, "offset", 9)).toBe("shifted.offset@4:6");
+  });
+
+  it("resolves the global inside the initializer of the local that hides it", () => {
+    expect(idAt(4, "offset", 16)).toBe("offset");
+  });
+
+  it("leaves global.name to the global", () => {
+    expect(idAt(5, "offset", 21)).toBe("offset");
+  });
+
+  it("resolves a struct initializer's label to the field of a local's type", () => {
+    expect(idAt(6, "offset", 20)).toBe("Config.offset");
+  });
+
+  it("resolves a struct initializer's value to the local", () => {
+    expect(idAt(6, "offset", 28)).toBe("shifted.offset@4:6");
+  });
+
+  it("resolves a label on a later line than the `<-` to the field, not to the global of its name", () => {
+    expect(idAt(11, "offset", 4)).toBe("Config.offset");
+  });
+
+  it("resolves a name where a type goes to the type, past a parameter of its name", () => {
+    expect(idAt(10, "Config", 2)).toBe("Config");
+  });
+
+  it("resolves a value to the parameter that has a type's name", () => {
+    expect(idAt(11, "Config", 12)).toBe("typed.Config@9:14");
+  });
+
+  it("does not resolve a parameter as a member of its function", () => {
+    expect(
+      new SymbolResolver(null).resolveAtPosition(
+        "  shifted.value;",
+        "value",
+        { startCharacter: 10 },
+        source.join("\n"),
+        6,
+        symbols,
+        Uri.file("/test/file.cnx"),
+      ),
+    ).toBeUndefined();
+  });
+
+  it("does not list a function's parameters and locals as its members", () => {
+    expect(
+      new SymbolResolver(null).findMembers(
+        "shifted",
+        symbols,
+        Uri.file("/test/file.cnx"),
+      ),
+    ).toEqual([]);
   });
 });

@@ -345,6 +345,43 @@ describe("resolveNextParent", () => {
     ).toBe("Motor.TIM2");
   });
 
+  it("takes the type whose full name matches, past a scope's type of the same short name", () => {
+    // `scope Motor { struct Config { } }` declared before a global `struct Config { }`
+    const scoped: IMinimalSymbol = {
+      name: "Config",
+      fullName: "Motor__Config",
+      id: "Motor.Config",
+      parentId: "Motor",
+      kind: "struct",
+    };
+    const global: IMinimalSymbol = {
+      name: "Config",
+      fullName: "Config",
+      id: "Config",
+      kind: "struct",
+    };
+    const variable = (type: string): IMinimalSymbol => ({
+      name: "settings",
+      fullName: "settings",
+      id: "settings",
+      kind: "variable",
+      type,
+    });
+
+    expect(
+      resolveNextParent(variable("Config"), "", "settings", null, [
+        scoped,
+        global,
+      ]),
+    ).toBe("Config");
+    expect(
+      resolveNextParent(variable("Motor__Config"), "", "settings", null, [
+        global,
+        scoped,
+      ]),
+    ).toBe("Motor.Config");
+  });
+
   it("joins with the scope separator for registers", () => {
     const symbol: IMinimalSymbol = {
       name: "GPIO",

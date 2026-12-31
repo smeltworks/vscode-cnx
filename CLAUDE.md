@@ -62,21 +62,23 @@ A run that already published cannot be run again: the publish step fails because
 
 ### Key Components
 
-| Component           | File                                | Purpose                                                          |
-| ------------------- | ----------------------------------- | ---------------------------------------------------------------- |
-| CnxServerClient     | `src/server/CnxServerClient.ts`     | JSON-RPC client to transpiler; spawns `cnx --serve`              |
-| resolveServerBinary | `src/server/resolveServerBinary.ts` | Finds the `cnx` command; holds the install hint                  |
-| WorkspaceIndex      | `src/state/WorkspaceIndex.ts`       | Singleton for workspace-wide symbol indexing                     |
-| WorkspaceScanner    | `src/state/WorkspaceScanner.ts`     | Indexes files and follows their includes                         |
-| SymbolCache         | `src/state/SymbolCache.ts`          | Per-file symbol caching with staleness detection                 |
-| SymbolResolver      | `src/state/SymbolResolver.ts`       | Resolves a word or a dot-chain to a symbol                       |
-| ScopeTracker        | `src/state/ScopeTracker.ts`         | Finds the scope, function or register block around a line        |
-| IncludeResolver     | `src/state/IncludeResolver.ts`      | Resolves `#include` to file paths; blocks path traversal         |
-| CompletionProvider  | `src/display/CompletionProvider.ts` | IntelliSense for keywords, types, symbols                        |
-| HoverProvider       | `src/display/HoverProvider.ts`      | Tooltips with type info and documentation                        |
-| DefinitionProvider  | `src/display/DefinitionProvider.ts` | Go-to-definition (Ctrl+Click, F12)                               |
-| PreviewProvider     | `src/display/PreviewProvider.ts`    | Live C preview webview with scroll sync                          |
-| toDiagnostic        | `src/display/toDiagnostic.ts`       | One transpiler error as an editor diagnostic (code, help, range) |
+| Component           | File                                | Purpose                                                                   |
+| ------------------- | ----------------------------------- | ------------------------------------------------------------------------- |
+| CnxServerClient     | `src/server/CnxServerClient.ts`     | JSON-RPC client to transpiler; spawns `cnx --serve`                       |
+| resolveServerBinary | `src/server/resolveServerBinary.ts` | Finds the `cnx` command; holds the install hint                           |
+| WorkspaceIndex      | `src/state/WorkspaceIndex.ts`       | Singleton for workspace-wide symbol indexing                              |
+| WorkspaceScanner    | `src/state/WorkspaceScanner.ts`     | Indexes files and follows their includes                                  |
+| SymbolCache         | `src/state/SymbolCache.ts`          | Per-file symbol caching with staleness detection                          |
+| SymbolResolver      | `src/state/SymbolResolver.ts`       | Resolves a word or a dot-chain to a symbol                                |
+| ScopeTracker        | `src/state/ScopeTracker.ts`         | Finds the scope, function or register block around a line                 |
+| parametersAndLocals | `src/state/parametersAndLocals.ts`  | Binds a name to a function's parameter or local at a position             |
+| structInitializer   | `src/state/structInitializer.ts`    | Finds the target of a struct initializer's label; tells where a type goes |
+| IncludeResolver     | `src/state/IncludeResolver.ts`      | Resolves `#include` to file paths; blocks path traversal                  |
+| CompletionProvider  | `src/display/CompletionProvider.ts` | IntelliSense for keywords, types, symbols                                 |
+| HoverProvider       | `src/display/HoverProvider.ts`      | Tooltips with type info and documentation                                 |
+| DefinitionProvider  | `src/display/DefinitionProvider.ts` | Go-to-definition (Ctrl+Click, F12)                                        |
+| PreviewProvider     | `src/display/PreviewProvider.ts`    | Live C preview webview with scroll sync                                   |
+| toDiagnostic        | `src/display/toDiagnostic.ts`       | One transpiler error as an editor diagnostic (code, help, range)          |
 
 ### Dependency Injection
 
@@ -100,6 +102,22 @@ A run that already published cannot be run again: the publish step fails because
 - A variable's `type` names a scoped type in full: `Motor__State`.
 
 `QUALIFIED_NAME_SEPARATOR` (`src/constants/qualifiedNameSeparator.ts`) is the `__`. Never join names with a single underscore.
+
+### Parameters and Locals
+
+From cnx 0.5.1 on, `parseSymbols` also sends a function's parameters and locals, as kinds `parameter` and `local`:
+
+- `id` adds where the name is declared: `doubled.level@5:16`. `parentId` is the function, and `fullName` is the bare name.
+- `visibleIn` is the frame the name can be used in. `declarationExtent` is the whole declaration: the name binds once it closes, so `u32 x <- x + 1;` reads an outer `x`. Lines count from 1, columns from 0, and a span's end is past it.
+
+`findParameterOrLocal` (`src/state/parametersAndLocals.ts`) binds a bare name from those spans, before a scope member or a global of the same name. Never read blocks or declarations from the text to do this: that would copy cnx's name resolution (#38).
+
+The text is read for a name's place only, in `src/state/structInitializer.ts`, because the server does not say what role a name has:
+
+- A struct initializer's label (`{speed: 1}`) is a field, never a parameter or local. `findInitializerTarget` gives the initializer's target as a chain (`["global", "settings"]`, or `["chosen", "limits"]` for a struct inside a struct), over several lines too, and `walkChain` resolves it.
+- A name followed by another name (`Config settings`) stands where a type goes, so `isFollowedByName` keeps a parameter or local of the type's name out.
+
+A parameter or local names its function as parent but is not its member. Every lookup by parent goes through `withoutParametersAndLocals`, and `WorkspaceScanner` keeps them out of the index, which is what other files see.
 
 ### Dual-Cache Symbol Architecture
 
@@ -150,6 +168,8 @@ xvfb-run -a npm run test:vscode   # src/test/: inside a real VS Code
 ### Integration Tests
 
 Integration tests use the **real `cnx --serve` server** with mocked vscode API. They auto-skip via `describeIntegration` when the `cnx` binary is unavailable, so check the test count when a run looks too fast.
+
+They are written for the latest published cnx, which is what CI installs. With an older `cnx` on the PATH, the tests that need newer data fail: the parameter and local tests need 0.5.1.
 
 **Gotcha:** `cnx` checks `process.env.VITEST` and exits early when set. Integration tests must clear VITEST env vars before spawning the server — see `helpers.ts:startServerClient()`.
 

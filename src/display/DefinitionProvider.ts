@@ -72,15 +72,22 @@ export default class CnxDefinitionProvider
 
   /**
    * Build a Location from a line of text, highlighting the symbol name if found.
+   * The name is taken at the symbol's column when cnx reported one, so that
+   * `level` in `u32 level2(u32 level)` is the parameter and not the function.
    * Falls back to the start of the line if the name isn't on that line.
    */
   private buildLocation(
     uri: vscode.Uri,
     definitionLine: number,
     lineText: string,
-    symbolName: string,
+    symbol: ISymbolInfo,
   ): vscode.Location {
-    const nameIndex = lineText.indexOf(symbolName);
+    const symbolName = symbol.name;
+    const nameIndex =
+      symbol.column !== undefined &&
+      lineText.startsWith(symbolName, symbol.column)
+        ? symbol.column
+        : lineText.indexOf(symbolName);
     if (nameIndex >= 0) {
       const startPos = new vscode.Position(definitionLine, nameIndex);
       const endPos = new vscode.Position(
@@ -103,7 +110,7 @@ export default class CnxDefinitionProvider
     if (!symbol.line) return null;
     const definitionLine = symbol.line - 1;
     const lineText = document.lineAt(definitionLine).text;
-    return this.buildLocation(uri, definitionLine, lineText, symbol.name);
+    return this.buildLocation(uri, definitionLine, lineText, symbol);
   }
 
   /**
@@ -124,7 +131,7 @@ export default class CnxDefinitionProvider
           uri,
           definitionLine,
           lines[definitionLine],
-          symbol.name,
+          symbol,
         );
       }
     } catch {
