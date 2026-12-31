@@ -36,6 +36,8 @@ The unit-test job installs the transpiler with `npm i -g @smeltworks/cnx`, so in
 
 VS Code marketplace requires PNG icons - `images/icon.png` (not SVG). Both icons come from `smeltworks/smeltworks.github.io` `brand/`.
 
+The VSIX holds only `package.json`, `README.md`, `LICENSE`, `language-configuration.json` and the `dist/`, `images/`, `snippets/` and `syntaxes/` folders. `.vscodeignore` names everything else, and `src/__tests__/packagedFiles.test.ts` fails when another file would ship: a new file or folder at the root needs a `.vscodeignore` line.
+
 ## Releasing
 
 `publish.yml` runs on a `v*.*.*` tag and publishes as `smeltworks.vscode-cnx` through Marketplace trusted publishing (GitHub OIDC, no token secret).
