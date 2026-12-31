@@ -10,6 +10,7 @@ import * as path from "node:path";
 import SymbolCache from "./SymbolCache";
 import { IWorkspaceConfig, ISymbolInfo } from "./types";
 import IncludeResolver from "./IncludeResolver";
+import { withoutParametersAndLocals } from "./parametersAndLocals";
 import CnxServerClient from "../server/CnxServerClient";
 
 /** One piece of a glob path segment */
@@ -162,8 +163,11 @@ export default class WorkspaceScanner {
       const { source, mtimeMs } = fileData;
       const result = await this.serverClient!.parseSymbols(source, uri.fsPath);
 
-      // Add source file path to each symbol
-      const symbolsWithFile: ISymbolInfo[] = result.symbols.map((s) => ({
+      // Add source file path to each symbol. The index is what other files
+      // see of this one, and none can reach its parameters and locals.
+      const symbolsWithFile: ISymbolInfo[] = withoutParametersAndLocals(
+        result.symbols,
+      ).map((s) => ({
         id: s.id,
         parentId: s.parentId,
         name: s.name,

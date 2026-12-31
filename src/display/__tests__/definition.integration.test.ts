@@ -147,21 +147,16 @@ describeIntegration("go to definition", () => {
     );
   });
 
-  it("does not let another scope's member stand in for a parameter", async () => {
-    expect(
-      await definitionOf("firmware/locals.cnx", "level * 2", "level"),
-    ).toBe("no definition");
-  });
-
-  // The parameter and the local have no symbol until cnx's parseSymbols
-  // reports functions' parameters and locals (smeltworks/cnx#2878).
-  it.skip("jumps from a parameter's use to the parameter", async () => {
+  // cnx's parseSymbols reports a function's parameters and locals from 0.5.1
+  // on (smeltworks/cnx#2878). `Display.level`, another scope's member, must
+  // not stand in for the parameter.
+  it("jumps from a parameter's use to the parameter", async () => {
     expect(
       await definitionOf("firmware/locals.cnx", "level * 2", "level"),
     ).toBe("firmware/locals.cnx:5");
   });
 
-  it.skip("jumps from a local's use to its declaration", async () => {
+  it("jumps from a local's use to its declaration", async () => {
     expect(
       await definitionOf("firmware/locals.cnx", "return result", "result"),
     ).toBe("firmware/locals.cnx:6");

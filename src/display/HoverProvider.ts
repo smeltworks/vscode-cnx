@@ -435,6 +435,21 @@ function buildVariableHover(
 }
 
 /**
+ * Build hover for a function's parameter or local
+ */
+function buildParameterOrLocalHover(
+  md: vscode.MarkdownString,
+  ctx: IHoverContext,
+): void {
+  const { symbol, displayParent } = ctx;
+  md.appendMarkdown(`**${symbol.kind}** \`${symbol.name}\`\n\n`);
+  md.appendMarkdown(`*Type:* \`${symbol.type || "unknown"}\``);
+  if (displayParent) {
+    md.appendMarkdown(`\n\n*Function:* ${displayParent}`);
+  }
+}
+
+/**
  * Build hover for bitmap field symbols
  */
 function buildBitmapFieldHover(
@@ -517,6 +532,10 @@ function buildHoverContent(
     case "variable":
     case "field":
       buildVariableHover(md, ctx);
+      break;
+    case "parameter":
+    case "local":
+      buildParameterOrLocalHover(md, ctx);
       break;
     case "enum":
       buildContainerHover(md, "enum", displayName, "Type-safe enumeration.");

@@ -1,0 +1,49 @@
+#pragma target host
+
+struct Config {
+  u32 speed;
+}
+
+scope Motor {
+  public mut u32 speed <- 0;
+
+  public void apply(Config settings) {
+    speed <- settings.speed;
+  }
+}
+
+scope Display {
+  public mut u32 level <- 0;
+}
+
+u32 offset <- 4;
+
+u32 doubled(u32 level) {
+  u32 result <- level * 2;
+  return result;
+}
+
+u32 shifted(u32 value) {
+  u32 offset <- offset + value;
+  return offset;
+}
+
+u32 configured(u32 speed) {
+  Config chosen <- {speed: speed};
+  return chosen.speed;
+}
+
+u32 total(u32 count) {
+  mut u32 sum <- 0;
+  if (count > 2) {
+    u32 extra <- count;
+    sum +<- extra;
+  } else {
+    u32 extra <- 1;
+    sum +<- extra + 1;
+  }
+  for (mut u32 index <- 0; index < count; index +<- 1) {
+    sum +<- index;
+  }
+  return sum;
+}

@@ -7,7 +7,7 @@ VS Code extension for [cnx](https://github.com/smeltworks/cnx), a safer C for em
 - **Syntax Highlighting** - Full syntax highlighting for `.cnx` files
 - **Live C Preview** - See transpiled C code in real-time as you type
 - **IntelliSense** - Autocomplete for keywords, types, scopes, and symbols
-- **Go to Definition** - Jump to symbol definitions (Ctrl+Click or F12)
+- **Go to Definition** - Jump to symbol definitions (Ctrl+Click or F12), a function's parameters and locals included (needs cnx 0.5.1 or newer)
 - **Hover Information** - See type info and documentation on hover
 - **Error Diagnostics** - Real-time error detection and reporting
 - **Snippets** - Common code patterns for quick insertion

@@ -18,6 +18,11 @@ import {
   resolveNextParent,
   concatParentName,
 } from "./utils";
+import {
+  findParameterOrLocal,
+  isParameterOrLocal,
+  withoutParametersAndLocals,
+} from "./parametersAndLocals";
 import ScopeTracker from "./ScopeTracker";
 import type WorkspaceIndex from "./WorkspaceIndex";
 
@@ -82,6 +87,8 @@ export default class SymbolResolver {
    * Resolve the symbol at a cursor position, handling:
    *  - the whole dot-chain before the word, walked as completion walks it
    *  - `this` → current scope, `global` → top-level
+   *  - a parameter or local of the enclosing function, before a scope member
+   *    or a global of its name
    *  - the document's own symbols, then those of the files it includes
    *
    * No step searches the whole workspace: a name cnx cannot reach has no
@@ -157,7 +164,11 @@ export default class SymbolResolver {
     documentUri: vscode.Uri,
     source?: string,
   ): IResolvedSymbol | undefined {
-    const local = findSymbolByName(localSymbols, word, parentName);
+    const local = findSymbolByName(
+      withoutParametersAndLocals(localSymbols),
+      word,
+      parentName,
+    );
     if (local) return { ...local, source: "local" };
 
     if (!this.workspaceIndex) return undefined;
@@ -171,20 +182,21 @@ export default class SymbolResolver {
   }
 
   /**
-   * Resolve a bare name (no parent chain): a struct initializer's field, the
-   * current scope or register member, else a top-level symbol, from the
-   * document and then its includes. `global.name` accepts only a top-level
-   * symbol.
+   * Resolve a bare name (no parent chain): a struct initializer's field, a
+   * parameter or local of the enclosing function, the current scope or
+   * register member, else a top-level symbol, from the document and then its
+   * includes. `global.name` accepts only a top-level symbol.
    */
   private resolveWithoutParent(
     word: string,
     wordRange: IWordRange,
-    localSymbols: ISymbolInfo[],
+    documentSymbols: ISymbolInfo[],
     documentUri: vscode.Uri,
     source: string,
     cursorLine: number,
     topLevelOnly: boolean,
   ): IResolvedSymbol | undefined {
+    const localSymbols = withoutParametersAndLocals(documentSymbols);
     const includedSymbols = this.workspaceIndex
       ? this.workspaceIndex.getIncludedSymbols(documentUri, source)
       : [];
@@ -206,8 +218,21 @@ export default class SymbolResolver {
           wordRange,
           visibleSymbols,
           ordinaryParents,
+          documentSymbols,
         );
     const parents = initializerParent ? [initializerParent] : ordinaryParents;
+
+    // A struct initializer's label is a field, whatever the function declares
+    if (!topLevelOnly && !initializerParent) {
+      const parameterOrLocal = findParameterOrLocal(
+        documentSymbols,
+        word,
+        cursorLine,
+        wordRange.startCharacter,
+      );
+      if (parameterOrLocal) return { ...parameterOrLocal, source: "local" };
+    }
+
     const find = (symbols: ISymbolInfo[]): ISymbolInfo | undefined => {
       for (const parent of parents) {
         const member = findSymbolByName(symbols, word, parent);
@@ -252,7 +277,8 @@ export default class SymbolResolver {
 
   /**
    * The id of the struct whose field initializer label the cursor is on,
-   * such as `speed` in `Motor.Config settings <- {speed: 10};`.
+   * such as `speed` in `Motor.Config settings <- {speed: 10};`. The variable
+   * may be a scope member, a global, or a local or parameter of the function.
    */
   private static initializerParent(
     source: string,
@@ -261,6 +287,7 @@ export default class SymbolResolver {
     wordRange: IWordRange,
     visibleSymbols: ISymbolInfo[],
     parents: string[],
+    documentSymbols: ISymbolInfo[],
   ): string | undefined {
     const lines = blankComments(source).split("\n");
     const lineText = lines[cursorLine] ?? "";
@@ -284,15 +311,20 @@ export default class SymbolResolver {
       return undefined;
     }
 
-    const variableName = extractTrailingWord(
-      before.substring(0, arrow).trimEnd(),
-    );
+    const target = before.substring(0, arrow).trimEnd();
+    const variableName = extractTrailingWord(target);
     if (!variableName) return undefined;
 
-    let variable: ISymbolInfo | undefined;
+    // A local or parameter of the function, declared here or before, comes
+    // before a scope member or a global of its name
+    let variable = findParameterOrLocal(
+      documentSymbols,
+      variableName,
+      cursorLine,
+      target.length - variableName.length,
+    );
     for (const parent of parents) {
-      variable = findSymbolByName(visibleSymbols, variableName, parent);
-      if (variable) break;
+      variable ??= findSymbolByName(visibleSymbols, variableName, parent);
     }
     variable ??= findSymbolByName(visibleSymbols, variableName, null);
     if (!variable?.type) return undefined;
@@ -335,16 +367,50 @@ export default class SymbolResolver {
   }
 
   /**
+   * What the first name of a chain refers to when it is not `this` or
+   * `global`: a parameter or local of the enclosing function, else a member
+   * of the current scope, else a global (ADR-057). Another scope's member of
+   * the same name must not stand in for one.
+   */
+  private static chainStart(
+    name: string,
+    currentScope: string | null,
+    visibleSymbols: ISymbolInfo[],
+    declaredSymbols: ISymbolInfo[],
+    cursorLine: number,
+    cursorCharacter?: number,
+  ): ISymbolInfo | undefined {
+    const parameterOrLocal =
+      cursorCharacter === undefined
+        ? undefined
+        : findParameterOrLocal(
+            visibleSymbols,
+            name,
+            cursorLine,
+            cursorCharacter,
+          );
+    if (parameterOrLocal) return parameterOrLocal;
+
+    const scopeMember = currentScope
+      ? findSymbolByName(declaredSymbols, name, currentScope)
+      : undefined;
+    return scopeMember ?? findSymbolByName(declaredSymbols, name, null);
+  }
+
+  /**
    * Walk a dot-chain through the given symbols
    */
   private static walkChain(
     chain: string[],
     documentSource: string,
     cursorLine: number,
-    allSymbols: ISymbolInfo[],
+    visibleSymbols: ISymbolInfo[],
     cursorCharacter?: number,
   ): string | null {
     if (chain.length === 0) return null;
+
+    // A parameter or local can start a chain, but is nobody's member
+    const allSymbols = withoutParametersAndLocals(visibleSymbols);
 
     const currentScope = ScopeTracker.getCurrentScope(
       documentSource,
@@ -363,19 +429,21 @@ export default class SymbolResolver {
 
     for (let i = startIndex; i < chain.length; i++) {
       const memberName = chain[i];
-      // The chain's first name, when it is not `this` or `global`, is a bare
-      // name: a member of the current scope, else a global (ADR-057). A
-      // function's locals are not in the list, so another scope's member of
-      // the same name must not stand in for one.
+      // The chain's first name, when it is not `this` or `global`, is a bare name
       const isBareName = i === 0;
       if (isBareName) {
         currentParent = "";
       }
       const parentConstraint = currentParent === "" ? null : currentParent;
       const symbol = isBareName
-        ? ((currentScope
-            ? findSymbolByName(allSymbols, memberName, currentScope)
-            : undefined) ?? findSymbolByName(allSymbols, memberName, null))
+        ? SymbolResolver.chainStart(
+            memberName,
+            currentScope,
+            visibleSymbols,
+            allSymbols,
+            cursorLine,
+            cursorCharacter,
+          )
         : findSymbolByName(allSymbols, memberName, parentConstraint);
 
       if (!symbol) {
@@ -400,8 +468,9 @@ export default class SymbolResolver {
   // --------------------------------------------------------------------------
 
   /**
-   * Return all symbols whose `parentId` matches `parentName`, from what the
-   * document can see: its own symbols, then those of the files it includes.
+   * Return the members of `parentName`: the symbols whose `parentId` matches
+   * it, from what the document can see: its own symbols, then those of the
+   * files it includes.
    * Deduplicates by id so the same symbol from two sources is returned once.
    *
    * The workspace index is not searched: it would add the members of every
@@ -424,6 +493,8 @@ export default class SymbolResolver {
     )) {
       const key = sym.id ?? sym.fullName;
       if (sym.parentId !== parentName || seen.has(key)) continue;
+      // A function's parameters and locals name it as parent, as members do
+      if (isParameterOrLocal(sym)) continue;
       seen.add(key);
       result.push(sym);
     }
