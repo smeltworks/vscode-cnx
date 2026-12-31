@@ -1,6 +1,6 @@
 {
   "name": "cnx",
-  "displayName": "cnx",
+  "displayName": "cnx Language Support",
   "description": "Syntax highlighting, live C preview, and IntelliSense for cnx, a safer C for embedded systems",
   "version": "0.5.0",
   "publisher": "smeltworks",
