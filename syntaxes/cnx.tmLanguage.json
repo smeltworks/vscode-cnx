@@ -55,7 +55,21 @@
         },
         {
           "name": "meta.preprocessor.cnx",
-          "match": "^\\s*#\\s*(include|define|ifdef|ifndef|endif|else|elif|error|warning)\\b.*$"
+          "begin": "^\\s*#\\s*(include|define|ifdef|ifndef|endif|else)\\b",
+          "end": "(?=/\\*)|$",
+          "patterns": [
+            {
+              "match": "\"[^\"]*\"|<[^>]*>"
+            },
+            {
+              "name": "comment.line.double-slash.cnx",
+              "match": "//.*$"
+            }
+          ]
+        },
+        {
+          "name": "meta.preprocessor.cnx",
+          "match": "^\\s*#\\s*(elif|error|warning)\\b.*$"
         }
       ]
     },
