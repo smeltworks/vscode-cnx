@@ -59,23 +59,37 @@ function wordStartBefore(code: string, end: number): number {
   return start;
 }
 
-/** The chain of names that ends just before the `<-` at `arrow` */
-function assignedChain(code: string, arrow: number): IInitializerTarget {
-  const end = lastCodeBefore(code, arrow) + 1;
-  let start = end;
-  while (
-    start > 0 &&
-    (code[start - 1] === "." || isWordChar(code.codePointAt(start - 1)!))
-  ) {
-    start--;
-  }
-  const names = code.substring(start, end).split(".");
+/** A target whose first name starts at `start` */
+function targetAt(
+  code: string,
+  chain: string[],
+  start: number,
+): IInitializerTarget {
   const lineStart = code.lastIndexOf("\n", start - 1) + 1;
   return {
-    chain: names.includes("") ? [] : names,
+    chain,
     line: code.substring(0, lineStart).split("\n").length - 1,
     character: start - lineStart,
   };
+}
+
+/**
+ * The chain of names that ends just before the `<-` at `arrow`. Whitespace
+ * may stand on either side of a dot, as cnx allows: `this .settings`.
+ */
+function assignedChain(code: string, arrow: number): IInitializerTarget {
+  const names: string[] = [];
+  let end = lastCodeBefore(code, arrow) + 1;
+  let start = wordStartBefore(code, end);
+  while (start < end) {
+    names.unshift(code.substring(start, end));
+    const dot = lastCodeBefore(code, start);
+    if (code[dot] !== ".") return targetAt(code, names, start);
+    end = lastCodeBefore(code, dot) + 1;
+    start = wordStartBefore(code, end);
+  }
+  // Not a chain of names, such as an array's element
+  return targetAt(code, [], start);
 }
 
 /** The target of the initializer whose `{` is at `brace` */

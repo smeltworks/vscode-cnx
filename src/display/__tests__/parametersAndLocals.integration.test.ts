@@ -294,6 +294,12 @@ describeIntegration("parameters and locals", () => {
       "u32 maximum; [maximum@6]",
     ],
     [
+      "a label under a target with a space before its dot",
+      "global .settings <- {speed",
+      "speed",
+      "u32 speed; [speed@6]",
+    ],
+    [
       "a type's name, where a parameter has it too",
       "Config picked",
       "Config",

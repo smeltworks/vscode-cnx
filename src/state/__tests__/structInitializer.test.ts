@@ -58,6 +58,33 @@ describe("findInitializerTarget", () => {
     expect(targetOf([line], "speed")).toEqual({ chain, line: 0, character });
   });
 
+  it.each([
+    ["a space before the dot", "  this .settings <- {speed: 15};"],
+    ["a space after the dot", "  this. settings <- {speed: 15};"],
+    [
+      "a comment beside the dot",
+      "  this /* member */ . settings <- {speed: 15};",
+    ],
+  ])("reads a target with %s", (_name, line) => {
+    expect(targetOf([line], "speed")).toEqual({
+      chain: ["this", "settings"],
+      line: 0,
+      character: 2,
+    });
+  });
+
+  it("reads a target whose chain runs over two lines", () => {
+    expect(
+      targetOf(["  motor", "    .settings <- {speed: 15};"], "speed"),
+    ).toEqual({ chain: ["motor", "settings"], line: 0, character: 2 });
+  });
+
+  it("has no chain when a part of the target is not a name", () => {
+    expect(
+      targetOf(["  items[0].settings <- {speed: 1};"], "speed")?.chain,
+    ).toEqual([]);
+  });
+
   it("adds the outer label for a struct inside a struct", () => {
     const lines = [
       "Config chosen <- {",
