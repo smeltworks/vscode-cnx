@@ -9,7 +9,6 @@ import CnxExtensionContext from "../ExtensionContext";
 import { MIN_PREFIX_LENGTH_FOR_CPP_QUERY } from "../constants/minPrefixLengthForCppQuery";
 import ScopeTracker from "../state/ScopeTracker";
 import {
-  extractStructFields,
   extractTrailingWord,
   parseMemberAccessChain,
   countBraceChange,
@@ -407,13 +406,7 @@ export default class CnxCompletionProvider
       // Server unavailable - return keyword/type completions only
       return this.getGlobalCompletions([], document.uri, source);
     }
-    // Merge server symbols with locally-extracted struct fields
-    // (the server doesn't return struct members as individual symbols)
-    const structFields = extractStructFields(source);
-    const symbols =
-      structFields.length > 0
-        ? [...parseResult.symbols, ...structFields]
-        : parseResult.symbols;
+    const { symbols } = parseResult;
 
     // Determine current scope context for this/global resolution
     const currentScope = ScopeTracker.getCurrentScope(

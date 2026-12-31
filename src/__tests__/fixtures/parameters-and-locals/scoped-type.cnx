@@ -1,0 +1,15 @@
+#pragma target host
+
+scope Motor {
+  public struct Config {
+    u32 other;
+  }
+}
+
+struct Config {
+  u32 speed;
+}
+
+u32 read(Config given) {
+  return given.speed;
+}

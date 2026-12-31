@@ -10,8 +10,6 @@
 import * as vscode from "vscode";
 import { ISymbolInfo } from "./types";
 import {
-  blankComments,
-  extractTrailingWord,
   findSymbolByName,
   parseMemberAccessChain,
   resolveChainStart,
@@ -24,6 +22,7 @@ import {
   withoutParametersAndLocals,
 } from "./parametersAndLocals";
 import ScopeTracker from "./ScopeTracker";
+import { findInitializerTarget, isFollowedByName } from "./structInitializer";
 import type WorkspaceIndex from "./WorkspaceIndex";
 
 /**
@@ -200,53 +199,60 @@ export default class SymbolResolver {
     const includedSymbols = this.workspaceIndex
       ? this.workspaceIndex.getIncludedSymbols(documentUri, source)
       : [];
-    const visibleSymbols = [...localSymbols, ...includedSymbols];
+    const wordStart = wordRange.startCharacter;
 
-    const ordinaryParents = topLevelOnly
-      ? []
-      : SymbolResolver.bareParents(
-          source,
-          cursorLine,
-          wordRange.startCharacter,
-        );
-    const initializerParent = topLevelOnly
-      ? undefined
-      : SymbolResolver.initializerParent(
-          source,
-          cursorLine,
-          word,
-          wordRange,
-          visibleSymbols,
-          ordinaryParents,
-          documentSymbols,
-        );
-    const parents = initializerParent ? [initializerParent] : ordinaryParents;
+    const fromBoth = (
+      find: (symbols: ISymbolInfo[]) => ISymbolInfo | undefined,
+    ): IResolvedSymbol | undefined => {
+      const local = find(localSymbols);
+      if (local) return { ...local, source: "local" };
+      const included = find(includedSymbols);
+      return included ? { ...included, source: "workspace" } : undefined;
+    };
 
-    // A struct initializer's label is a field, whatever the function declares
-    if (!topLevelOnly && !initializerParent) {
+    if (topLevelOnly) {
+      return fromBoth((symbols) => findSymbolByName(symbols, word, null));
+    }
+
+    // A struct initializer's label is a field, whatever else has its name
+    const initializer = findInitializerTarget(
+      source,
+      cursorLine,
+      wordStart,
+      word.length,
+    );
+    if (initializer) {
+      const struct = SymbolResolver.walkChain(
+        initializer.chain,
+        source,
+        initializer.line,
+        [...documentSymbols, ...includedSymbols],
+        initializer.character,
+      );
+      if (!struct) return undefined;
+      return fromBoth((symbols) => findSymbolByName(symbols, word, struct));
+    }
+
+    // Where a type goes, a parameter or local of the type's name is not meant
+    const lineText = source.split("\n")[cursorLine] ?? "";
+    if (!isFollowedByName(lineText, wordStart + word.length)) {
       const parameterOrLocal = findParameterOrLocal(
         documentSymbols,
         word,
         cursorLine,
-        wordRange.startCharacter,
+        wordStart,
       );
       if (parameterOrLocal) return { ...parameterOrLocal, source: "local" };
     }
 
-    const find = (symbols: ISymbolInfo[]): ISymbolInfo | undefined => {
+    const parents = SymbolResolver.bareParents(source, cursorLine, wordStart);
+    return fromBoth((symbols) => {
       for (const parent of parents) {
         const member = findSymbolByName(symbols, word, parent);
         if (member) return member;
       }
-      if (initializerParent) return undefined;
       return findSymbolByName(symbols, word, null);
-    };
-
-    const local = find(localSymbols);
-    if (local) return { ...local, source: "local" };
-
-    const included = find(includedSymbols);
-    return included ? { ...included, source: "workspace" } : undefined;
+    });
   }
 
   /**
@@ -273,67 +279,6 @@ export default class SymbolResolver {
     if (register) parents.push(register);
     if (scope) parents.push(scope);
     return [...new Set(parents)];
-  }
-
-  /**
-   * The id of the struct whose field initializer label the cursor is on,
-   * such as `speed` in `Motor.Config settings <- {speed: 10};`. The variable
-   * may be a scope member, a global, or a local or parameter of the function.
-   */
-  private static initializerParent(
-    source: string,
-    cursorLine: number,
-    word: string,
-    wordRange: IWordRange,
-    visibleSymbols: ISymbolInfo[],
-    parents: string[],
-    documentSymbols: ISymbolInfo[],
-  ): string | undefined {
-    const lines = blankComments(source).split("\n");
-    const lineText = lines[cursorLine] ?? "";
-    const before = lineText.substring(0, wordRange.startCharacter);
-    const arrow = before.lastIndexOf("<-");
-    if (arrow < 0) return undefined;
-
-    const brace = before.lastIndexOf("{");
-    if (brace < arrow || before.indexOf("}", brace) !== -1) return undefined;
-
-    // Only the label token, not a value expression: `label: value`
-    const afterWord = lineText
-      .substring(wordRange.startCharacter + word.length)
-      .trimStart();
-    if (!afterWord.startsWith(":")) return undefined;
-    const delimiter = Math.max(
-      before.lastIndexOf("{"),
-      before.lastIndexOf(","),
-    );
-    if (delimiter < 0 || before.substring(delimiter + 1).trim() !== "") {
-      return undefined;
-    }
-
-    const target = before.substring(0, arrow).trimEnd();
-    const variableName = extractTrailingWord(target);
-    if (!variableName) return undefined;
-
-    // A local or parameter of the function, declared here or before, comes
-    // before a scope member or a global of its name
-    let variable = findParameterOrLocal(
-      documentSymbols,
-      variableName,
-      cursorLine,
-      target.length - variableName.length,
-    );
-    for (const parent of parents) {
-      variable ??= findSymbolByName(visibleSymbols, variableName, parent);
-    }
-    variable ??= findSymbolByName(visibleSymbols, variableName, null);
-    if (!variable?.type) return undefined;
-
-    const typeSymbol = visibleSymbols.find(
-      (symbol) =>
-        symbol.fullName === variable.type || symbol.id === variable.type,
-    );
-    return typeSymbol?.id;
   }
 
   // --------------------------------------------------------------------------

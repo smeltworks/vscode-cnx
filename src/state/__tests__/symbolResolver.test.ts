@@ -1474,6 +1474,12 @@ describe("SymbolResolver with a function's parameters and locals", () => {
   //  6    Config chosen <- {offset: offset};
   //  7    return offset;
   //  8  }
+  //  9  u32 typed(u32 Config) {
+  // 10    Config picked <- {
+  // 11      offset: Config
+  // 12    };
+  // 13    return picked.offset;
+  // 14  }
   const source = [
     "struct Config { u32 offset; }",
     "u32 offset <- 4;",
@@ -1483,8 +1489,15 @@ describe("SymbolResolver with a function's parameters and locals", () => {
     "  Config chosen <- {offset: offset};",
     "  return offset;",
     "}",
+    "u32 typed(u32 Config) {",
+    "  Config picked <- {",
+    "    offset: Config",
+    "  };",
+    "  return picked.offset;",
+    "}",
   ];
   const body = { line: 3, column: 23, endLine: 8, endColumn: 1 };
+  const typedBody = { line: 9, column: 22, endLine: 14, endColumn: 1 };
   const symbols: ISymbolInfo[] = [
     makeSymbol({ name: "Config", kind: "struct", line: 1 }),
     makeSymbol({ name: "offset", parent: "Config", kind: "field", line: 1 }),
@@ -1521,6 +1534,28 @@ describe("SymbolResolver with a function's parameters and locals", () => {
       visibleIn: body,
       declarationExtent: { line: 6, column: 2, endLine: 6, endColumn: 36 },
     }),
+    makeSymbol({ name: "typed", kind: "function", line: 9 }),
+    makeSymbol({
+      name: "Config",
+      id: "typed.Config@9:14",
+      parentId: "typed",
+      kind: "parameter",
+      line: 9,
+      column: 14,
+      visibleIn: { line: 9, column: 0, endLine: 14, endColumn: 1 },
+      declarationExtent: { line: 9, column: 10, endLine: 9, endColumn: 20 },
+    }),
+    makeSymbol({
+      name: "picked",
+      id: "typed.picked@10:9",
+      parentId: "typed",
+      kind: "local",
+      type: "Config",
+      line: 10,
+      column: 9,
+      visibleIn: typedBody,
+      declarationExtent: { line: 10, column: 2, endLine: 12, endColumn: 4 },
+    }),
   ];
 
   /** The id resolved for `word` at a column of a line, counted from 1 */
@@ -1553,6 +1588,18 @@ describe("SymbolResolver with a function's parameters and locals", () => {
 
   it("resolves a struct initializer's value to the local", () => {
     expect(idAt(6, "offset", 28)).toBe("shifted.offset@4:6");
+  });
+
+  it("resolves a label on a later line than the `<-` to the field, not to the global of its name", () => {
+    expect(idAt(11, "offset", 4)).toBe("Config.offset");
+  });
+
+  it("resolves a name where a type goes to the type, past a parameter of its name", () => {
+    expect(idAt(10, "Config", 2)).toBe("Config");
+  });
+
+  it("resolves a value to the parameter that has a type's name", () => {
+    expect(idAt(11, "Config", 12)).toBe("typed.Config@9:14");
   });
 
   it("does not resolve a parameter as a member of its function", () => {

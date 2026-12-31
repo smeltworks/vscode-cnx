@@ -22,96 +22,107 @@ const editor = vscode as unknown as typeof import("../../__mocks__/vscode");
 
 describeIntegration("parameters and locals", () => {
   let client: CnxServerClient;
-  const { content, uri } = loadFixture("parameters-and-locals", "main.cnx");
-  const lines = content.split("\n");
-  const documentOf = (text: string): never =>
-    editor.createMockTextDocument({
-      content: text,
-      uri,
-      fileName: uri.fsPath,
-    }) as never;
 
-  /** Where `name` stands in the first line that holds `lineText` */
-  const positionOf = (lineText: string, name: string): vscode.Position => {
-    const line = lines.findIndex((each) => each.includes(lineText));
-    return new vscode.Position(
-      line,
-      lines[line].indexOf(name, lines[line].indexOf(lineText)) + 1,
-    );
-  };
+  /** Go to definition, hover and completion in one file of the fixture */
+  const openFixture = (file: string) => {
+    const { content, uri } = loadFixture("parameters-and-locals", file);
+    const lines = content.split("\n");
+    const documentOf = (text: string): never =>
+      editor.createMockTextDocument({
+        content: text,
+        uri,
+        fileName: uri.fsPath,
+      }) as never;
 
-  const context = (): never =>
-    ({
-      debug: () => {},
-      lastGoodOutputPath: new Map(),
-      serverClient: client,
-    }) as never;
+    /** Where `name` stands in the first line that holds `lineText` */
+    const positionOf = (lineText: string, name: string): vscode.Position => {
+      const line = lines.findIndex((each) => each.includes(lineText));
+      return new vscode.Position(
+        line,
+        lines[line].indexOf(name, lines[line].indexOf(lineText)) + 1,
+      );
+    };
 
-  /** The line go to definition lands on, and the text its range selects */
-  const definitionOf = async (
-    lineText: string,
-    name: string,
-  ): Promise<string | undefined> => {
-    const provider = new CnxDefinitionProvider(
-      new SymbolResolver(createWorkspaceIndex(client)),
-      context(),
-    );
-    const location = (await provider.provideDefinition(
-      documentOf(content),
-      positionOf(lineText, name),
-      editor.createMockCancellationToken() as never,
-    )) as vscode.Location | null;
-    if (!location) return undefined;
-    const { start, end } = location.range;
-    const selected = lines[start.line].substring(
-      start.character,
-      end.character,
-    );
-    return `${lines[start.line].trim()} [${selected}@${start.character}]`;
-  };
+    const context = (): never =>
+      ({
+        debug: () => {},
+        lastGoodOutputPath: new Map(),
+        serverClient: client,
+      }) as never;
 
-  const hoverOf = async (
-    lineText: string,
-    name: string,
-  ): Promise<string | undefined> => {
-    const index = createWorkspaceIndex(client);
-    const provider = new CnxHoverProvider(
-      new SymbolResolver(index),
-      index,
-      context(),
-    );
-    const hover = await provider.provideHover(
-      documentOf(content),
-      positionOf(lineText, name),
-      editor.createMockCancellationToken() as never,
-    );
-    return (hover?.contents as unknown as vscode.MarkdownString | undefined)
-      ?.value;
-  };
-
-  /** The names completion offers once `typed` replaces the line `lineText` */
-  const completionsAfter = async (
-    lineText: string,
-    typed: string,
-  ): Promise<string[]> => {
-    const line = lines.findIndex((each) => each.includes(lineText));
-    const edited = [...lines];
-    edited[line] = typed;
-    const index = createWorkspaceIndex(client);
-    const provider = new CnxCompletionProvider(
-      new SymbolResolver(index),
-      index,
-      context(),
-    );
-    return completionNames(
-      await provider.provideCompletionItems(
-        documentOf(edited.join("\n")),
-        new vscode.Position(line, typed.length),
+    /** The line go to definition lands on, and the text its range selects */
+    const definitionOf = async (
+      lineText: string,
+      name: string,
+    ): Promise<string | undefined> => {
+      const provider = new CnxDefinitionProvider(
+        new SymbolResolver(createWorkspaceIndex(client)),
+        context(),
+      );
+      const location = (await provider.provideDefinition(
+        documentOf(content),
+        positionOf(lineText, name),
         editor.createMockCancellationToken() as never,
-        editor.createMockCompletionContext() as never,
-      ),
-    );
+      )) as vscode.Location | null;
+      if (!location) return undefined;
+      const { start, end } = location.range;
+      const selected = lines[start.line].substring(
+        start.character,
+        end.character,
+      );
+      return `${lines[start.line].trim()} [${selected}@${start.character}]`;
+    };
+
+    const hoverOf = async (
+      lineText: string,
+      name: string,
+    ): Promise<string | undefined> => {
+      const index = createWorkspaceIndex(client);
+      const provider = new CnxHoverProvider(
+        new SymbolResolver(index),
+        index,
+        context(),
+      );
+      const hover = await provider.provideHover(
+        documentOf(content),
+        positionOf(lineText, name),
+        editor.createMockCancellationToken() as never,
+      );
+      return (hover?.contents as unknown as vscode.MarkdownString | undefined)
+        ?.value;
+    };
+
+    /** The names completion offers once `typed` replaces the line `lineText` */
+    const completionsAfter = async (
+      lineText: string,
+      typed: string,
+    ): Promise<string[]> => {
+      const line = lines.findIndex((each) => each.includes(lineText));
+      const edited = [...lines];
+      edited[line] = typed;
+      const index = createWorkspaceIndex(client);
+      const provider = new CnxCompletionProvider(
+        new SymbolResolver(index),
+        index,
+        context(),
+      );
+      return completionNames(
+        await provider.provideCompletionItems(
+          documentOf(edited.join("\n")),
+          new vscode.Position(line, typed.length),
+          editor.createMockCancellationToken() as never,
+          editor.createMockCompletionContext() as never,
+        ),
+      );
+    };
+
+    return { uri, definitionOf, hoverOf, completionsAfter };
   };
+
+  const { uri, definitionOf, hoverOf, completionsAfter } =
+    openFixture("main.cnx");
+  const shadowed = openFixture("shadowed-names.cnx");
+  const scopedType = openFixture("scoped-type.cnx");
 
   beforeAll(async () => {
     client = await startServerClient();
@@ -237,6 +248,83 @@ describeIntegration("parameters and locals", () => {
 
     expect(hover).toContain(title);
     expect(hover).toContain(`*Function:* ${ofFunction}`);
+  });
+
+  it.each([
+    [
+      "a label on a line of its own, where a parameter has its name",
+      "speed: speed,",
+      "speed",
+      "u32 speed; [speed@6]",
+    ],
+    [
+      "the value beside that label",
+      ": speed,",
+      "speed",
+      "u32 spread(u32 speed) { [speed@15]",
+    ],
+    [
+      "a label under a `this.` target, past a parameter of the target's name",
+      "speed: settings,",
+      "speed",
+      "u32 speed; [speed@6]",
+    ],
+    [
+      "a nested initializer's label, where a parameter has its name",
+      "{maximum: maximum}",
+      "maximum",
+      "u32 maximum; [maximum@6]",
+    ],
+    [
+      "a nested initializer's value",
+      ": maximum}",
+      "maximum",
+      "public void update(u32 settings, u32 maximum) { [maximum@39]",
+    ],
+    [
+      "a label under a `global.` target, past a parameter of the target's name",
+      "global.settings <- {speed",
+      "speed",
+      "u32 speed; [speed@6]",
+    ],
+    [
+      "a nested label under a `global.` target",
+      "maximum: 8",
+      "maximum",
+      "u32 maximum; [maximum@6]",
+    ],
+    [
+      "a type's name, where a parameter has it too",
+      "Config picked",
+      "Config",
+      "struct Config { [Config@7]",
+    ],
+    [
+      "a parameter that has a type's name",
+      "+ Config",
+      "Config",
+      "u32 typed(u32 Config) { [Config@14]",
+    ],
+  ])(
+    "goes from %s to its declaration, in a file of shadowed names",
+    async (_name, lineText, name, to) => {
+      expect(await shadowed.definitionOf(lineText, name)).toBe(to);
+    },
+  );
+
+  it("describes a type where a parameter has its name", async () => {
+    expect(await shadowed.hoverOf("Config picked", "Config")).toContain(
+      "**struct** `Config`",
+    );
+  });
+
+  it("reaches a parameter's global type past a scope's type of that name", async () => {
+    expect(await scopedType.definitionOf("return given.speed", "speed")).toBe(
+      "u32 speed; [speed@6]",
+    );
+    expect(
+      await scopedType.completionsAfter("return given.speed", "  given."),
+    ).toEqual(["speed"]);
   });
 
   it("gives a parameter's type in its hover", async () => {

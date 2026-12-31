@@ -453,13 +453,12 @@ export function resolveNextParent<T extends IMinimalSymbol>(
   const scopedTypeName = concatParentName(currentScope ?? "", typeName);
 
   // Find the type symbol. A type declared in a scope is named in full
-  // ("Motor__State") by the variables that have it.
-  const typeSymbol = symbols.find(
-    (s) =>
-      s.fullName === typeName ||
-      s.name === scopedTypeName ||
-      s.name === typeName,
-  );
+  // ("Motor__State") by the variables that have it, so the full name decides
+  // first: a scope's type of the same short name must not stand in for it.
+  const typeSymbol =
+    symbols.find((s) => s.fullName === typeName) ??
+    symbols.find((s) => s.name === scopedTypeName) ??
+    symbols.find((s) => s.name === typeName);
 
   if (typeSymbol) {
     return typeSymbol.id ?? typeSymbol.name;
