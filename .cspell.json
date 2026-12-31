@@ -68,6 +68,7 @@
     "usec",
     "vscodeignore",
     "vsctm",
+    "vsmarketplace",
     "webview"
   ],
   "ignorePaths": [
