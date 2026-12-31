@@ -23,7 +23,7 @@ const { contributes } = manifest;
 
 describe("extension manifest", () => {
   it("is the cnx extension under the smeltworks publisher", () => {
-    expect(manifest.name).toBe("vscode-cnx");
+    expect(manifest.name).toBe("cnx");
     expect(manifest.displayName).toBe("cnx");
     expect(manifest.publisher).toBe("smeltworks");
   });

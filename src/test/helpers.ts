@@ -1,7 +1,7 @@
 import * as vscode from "vscode";
 import * as path from "path";
 
-export const EXTENSION_ID = "smeltworks.vscode-cnx";
+export const EXTENSION_ID = "smeltworks.cnx";
 
 /**
  * Activate the cnx extension and return it.

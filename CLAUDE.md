@@ -36,6 +36,21 @@ The unit-test job installs the transpiler with `npm i -g @smeltworks/cnx`, so in
 
 VS Code marketplace requires PNG icons - `images/icon.png` (not SVG). Both icons come from `smeltworks/smeltworks.github.io` `brand/`.
 
+The VSIX holds only `package.json`, `README.md`, `LICENSE`, `language-configuration.json` and the `dist/`, `images/`, `snippets/` and `syntaxes/` folders. `.vscodeignore` names everything else, and `src/__tests__/packagedFiles.test.ts` fails when another file would ship: a new file or folder at the root needs a `.vscodeignore` line.
+
+## Releasing
+
+`publish.yml` runs on a `v*.*.*` tag and publishes as `smeltworks.cnx` through Marketplace trusted publishing (GitHub OIDC, no token secret). The repository is `vscode-cnx`; the extension's `name` is `cnx`.
+
+1. Set `version` in `package.json` and merge that to `main`.
+2. Tag that commit `v<version>` and push the tag.
+
+The Marketplace gets the version in `package.json`, not the tag's, so the workflow's first step (`.github/scripts/check-tag-matches-version.sh`) stops a tag that names another version. `vsce publish` reports success when the upload is accepted, before the Marketplace verifies the package, so the last step (`.github/scripts/wait-for-marketplace-listing.sh`) waits for the listing to show the version and fails when it does not. The GitHub release with the VSIX is made before that wait.
+
+A run that already published cannot be run again: the publish step fails because the version exists.
+
+**Never remove the extension in the Marketplace.** A removed extension's name cannot be used again, by anyone, its own publisher included ([microsoft/vsmarketplace#1708](https://github.com/microsoft/vsmarketplace/discussions/1708)). To take a version or the listing down, unpublish it. A removal is how the name `vscode-cnx` was lost on 2026-12-28, and why the extension is `smeltworks.cnx` (#24).
+
 ## Architecture
 
 ### Extension Activation Flow
