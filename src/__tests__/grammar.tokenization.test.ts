@@ -725,6 +725,65 @@ describe("shipped grammar tokenization", () => {
       ).toContain("meta.preprocessor.cnx");
     });
   });
+
+  // cnx 0.5.1 reads a comment behind a directive as a comment. These lines are
+  // tokenized here and not from a fixture file: the published cnx that CI
+  // installs must accept every fixture, and 0.5.0 rejects the #define ones.
+  describe("a comment behind a directive (cnx 0.5.1)", () => {
+    it.each([
+      ["#define DEBUG // a comment is not a value", "#define", "// a comment"],
+      ["#ifdef FAST // the short path", "#ifdef", "// the short path"],
+      ["#ifndef DEBUG /// in a release", "#ifndef", "/// in a release"],
+      ["#endif // FAST", "#endif", "// FAST"],
+      ['#include "hw.h" // the board', "#include", "// the board"],
+    ])(
+      "%s: the directive is meta, the rest a line comment",
+      (line, directive, comment) => {
+        const rendered = tokenize(`${line}\n`);
+        expect(scopesOf(rendered, line, directive)).toContain(
+          "meta.preprocessor.cnx",
+        );
+        expect(scopesOf(rendered, line, directive)).not.toContain(
+          "comment.line.double-slash.cnx",
+        );
+        expect(scopesOf(rendered, line, comment)).toContain(
+          "comment.line.double-slash.cnx",
+        );
+      },
+    );
+
+    it.each([
+      ["#else /* the long path */", "#else", "/* the long path */"],
+      ["#define DEBUG /* why */", "#define", "/* why */"],
+      ["#endif /* DEBUG */", "#endif", "/* DEBUG */"],
+    ])(
+      "%s: the directive is meta, the rest a block comment",
+      (line, directive, comment) => {
+        const rendered = tokenize(`${line}\n`);
+        expect(scopesOf(rendered, line, directive)).toContain(
+          "meta.preprocessor.cnx",
+        );
+        expect(scopesOf(rendered, line, comment)).toContain(
+          "comment.block.cnx",
+        );
+      },
+    );
+
+    it("control: two slashes inside an include's path are the path", () => {
+      const line = '#include "drivers//hw.h"';
+      const rendered = tokenize(`${line}\n`);
+      const pathScopes = scopesOf(rendered, line, "//hw.h");
+      expect(pathScopes).toContain("meta.preprocessor.cnx");
+      expect(pathScopes).not.toContain("comment.line.double-slash.cnx");
+    });
+
+    it("control: code on the line after a directive is not meta", () => {
+      const rendered = tokenize("#endif // FAST\nu8 count <- 0;\n");
+      const declaration = scopesOf(rendered, "u8 count <- 0;", "u8");
+      expect(declaration).toContain("storage.type.cnx");
+      expect(declaration).not.toContain("meta.preprocessor.cnx");
+    });
+  });
 });
 
 describeIntegration("grammar fixture files", () => {
