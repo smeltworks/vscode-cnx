@@ -4,8 +4,9 @@
 #
 # `vsce publish` returns when the Marketplace accepts the upload. The
 # Marketplace verifies the package after that, and a package it does not pass
-# is never listed: on 2026-12-28 the publish step reported v0.5.0 as published
-# and no listing followed (#24).
+# is never listed, so a green publish step alone does not show that the
+# version is out. Both publishes of 2026-12-28 were listed 7 minutes after the
+# upload.
 #
 # Usage: wait-for-marketplace-listing.sh
 #   LISTING_TIMEOUT_SECONDS   how long to wait in all (default 1200)

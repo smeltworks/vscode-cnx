@@ -49,6 +49,8 @@ The Marketplace gets the version in `package.json`, not the tag's, so the workfl
 
 A run that already published cannot be run again: the publish step fails because the version exists.
 
+**Never remove the extension in the Marketplace.** A removed extension's name cannot be used again, by anyone, its own publisher included ([microsoft/vsmarketplace#1708](https://github.com/microsoft/vsmarketplace/discussions/1708)). To take a version or the listing down, unpublish it.
+
 ## Architecture
 
 ### Extension Activation Flow
