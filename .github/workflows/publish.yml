@@ -32,7 +32,7 @@ jobs:
         run: npm run package
 
       - name: Publish to VS Code Marketplace
-        run: npx @vscode/vsce publish --packagePath vscode-cnx-*.vsix --oidc
+        run: npx @vscode/vsce publish --packagePath *.vsix --oidc
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v1

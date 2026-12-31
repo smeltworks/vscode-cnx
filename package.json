@@ -1,5 +1,5 @@
 {
-  "name": "vscode-cnx",
+  "name": "cnx",
   "displayName": "cnx",
   "description": "Syntax highlighting, live C preview, and IntelliSense for cnx, a safer C for embedded systems",
   "version": "0.5.0",

@@ -40,7 +40,7 @@ The VSIX holds only `package.json`, `README.md`, `LICENSE`, `language-configurat
 
 ## Releasing
 
-`publish.yml` runs on a `v*.*.*` tag and publishes as `smeltworks.vscode-cnx` through Marketplace trusted publishing (GitHub OIDC, no token secret).
+`publish.yml` runs on a `v*.*.*` tag and publishes as `smeltworks.cnx` through Marketplace trusted publishing (GitHub OIDC, no token secret). The repository is `vscode-cnx`; the extension's `name` is `cnx`.
 
 1. Set `version` in `package.json` and merge that to `main`.
 2. Tag that commit `v<version>` and push the tag.
@@ -49,7 +49,7 @@ The Marketplace gets the version in `package.json`, not the tag's, so the workfl
 
 A run that already published cannot be run again: the publish step fails because the version exists.
 
-**Never remove the extension in the Marketplace.** A removed extension's name cannot be used again, by anyone, its own publisher included ([microsoft/vsmarketplace#1708](https://github.com/microsoft/vsmarketplace/discussions/1708)). To take a version or the listing down, unpublish it.
+**Never remove the extension in the Marketplace.** A removed extension's name cannot be used again, by anyone, its own publisher included ([microsoft/vsmarketplace#1708](https://github.com/microsoft/vsmarketplace/discussions/1708)). To take a version or the listing down, unpublish it. A removal is how the name `vscode-cnx` was lost on 2026-12-28, and why the extension is `smeltworks.cnx` (#24).
 
 ## Architecture
 
