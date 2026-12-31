@@ -40,7 +40,7 @@ The VSIX holds only `package.json`, `README.md`, `LICENSE`, `language-configurat
 
 ## Releasing
 
-`publish.yml` runs on a `v*.*.*` tag and publishes as `smeltworks.cnx` through Marketplace trusted publishing (GitHub OIDC, no token secret). The repository is `vscode-cnx`; the extension's `name` is `cnx` and its display name is `cnx Language Support`. The removed `vscode-cnx` still holds the display name `cnx`: the Marketplace refused it on 2026-12-31 (#24).
+`publish.yml` runs on a `v*.*.*` tag and publishes as `smeltworks.cnx` through Marketplace trusted publishing (GitHub OIDC, no token secret). The repository is `vscode-cnx`; the extension's `name` is `cnx` and its display name is `cnx vscode support`. The removed `vscode-cnx` still holds the display name `cnx`, and `cnx Language Support` is too like other names: the Marketplace refused both on 2026-12-31 (#24).
 
 1. Set `version` in `package.json` and merge that to `main`.
 2. Tag that commit `v<version>` and push the tag.
