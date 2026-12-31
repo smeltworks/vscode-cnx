@@ -45,7 +45,7 @@ The VSIX holds only `package.json`, `README.md`, `LICENSE`, `language-configurat
 1. Set `version` in `package.json` and merge that to `main`.
 2. Tag that commit `v<version>` and push the tag.
 
-The Marketplace gets the version in `package.json`, not the tag's, so the workflow's first step (`.github/scripts/check-tag-matches-version.sh`) stops a tag that names another version. `vsce publish` reports success when the upload is accepted, before the Marketplace verifies the package, so the last step (`.github/scripts/wait-for-marketplace-listing.sh`) waits for the listing to show the version and fails when it does not. The GitHub release with the VSIX is made before that wait.
+The Marketplace gets the version in `package.json`, not the tag's, so the workflow's first step (`.github/scripts/check-tag-matches-version.sh`) stops a tag that names another version. `vsce publish` reports success when the upload is accepted, before the Marketplace verifies the package, so the last step (`.github/scripts/wait-for-marketplace-listing.sh`) waits for the Marketplace to verify the version and fails when it does not. That takes about 7 minutes. `vsce show` reports a version as soon as it is uploaded, so the script counts a version only once it has the flag 1 ("validated"). The GitHub release with the VSIX is made before that wait.
 
 A run that already published cannot be run again: the publish step fails because the version exists.
 
